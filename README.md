@@ -8,7 +8,7 @@ Assembly language model and agent experiments for Game Boy, with a Rust host too
 
 A few buttons and a little monochrome screen should make a place feel personal. Let the player come back and discover that a small choice mattered, not type a paragraph into a pretend desktop chat box.
 
-**First playable experiment:** Pocket Post Office. A clerk answers with one short, place-specific line after the player picks a parcel and destination. Authored fallback works immediately; the model does not decide where the parcel goes.
+**First playable experiment:** **A Song for the Walk Home.** Cross a footbridge at dusk and follow an original four-channel score that changes as you wander. At the shelter, the companion can offer one short observation about your walk; sitting, leaving, and the authored fallback work without a model. [First-slice plan](https://github.com/pueo-labs/tokens4gb/issues/1). Pocket Post Office is a later idea.
 
 **Baseline:** Original Game Boy (DMG), SM83 assembly, stock clock. Start with a homebrew boot and measure the 8 KiB WRAM budget alongside display/input, stack, and any explicitly declared mapper and cart RAM. Game Boy Color banks and double speed are a separate profile, not evidence for DMG.
 
@@ -29,7 +29,7 @@ A few buttons and a little monochrome screen should make a place feel personal. 
 
 1. Measure the platform’s real memory and timing envelope; boot a visible original screen and play one fully authored interaction, including cancel.
 2. Match the Rust reference on the target assembly kernels, verify packed weights, and generate one exact token from a real small checkpoint. A corrupted-weight or wrong-output fixture must fail.
-3. Add the scoped agent interaction. Boot to visible UI; integer host/target parity on a real tiny checkpoint for one held-out prompt through one generated token; then measure joypad cancel, scratch high-water, cycles, and quality against the authored clerk. Audit boot-header compatibility bytes, model and assets before public ROM release.
+3. Add the scoped agent interaction. Boot to visible UI; integer host/target parity on a real tiny checkpoint for one held-out prompt through one generated token; then measure joypad cancel, scratch high-water, cycles, and quality against the authored shelter interaction. Audit boot-header compatibility bytes, model and assets before public ROM release.
 4. Document a fresh checkout, first playable replay, and one modification from the starter. Publish a short capture, honest limits, and how to reproduce it. Real hardware and public ROM distribution are separate gates.
 
 References: [Pan Docs](https://gbdev.io/pandocs/) and [RGBDS](https://github.com/gbdev/rgbds).
