@@ -5,6 +5,8 @@ use gameboy_core::{
 };
 use std::{fs, io::Read};
 
+mod trail;
+
 struct Clock;
 impl RTC for Clock {
     fn get_current_time(&self) -> u64 {
@@ -118,6 +120,7 @@ impl Walk {
     }
 }
 fn main() {
+    trail::compare();
     let mut w = Walk::new();
     w.gb.press_button(Right);
     w.frames(16);
