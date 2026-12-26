@@ -74,8 +74,13 @@ fn report(mut reader: impl Read) -> Result<String, String> {
         return Err("image exceeds 8 MiB".into());
     }
     let layout = inspect(&rom)?;
+    let boot = if rom[0x104..0x134] == [0; 48] {
+        "blank logo field, stock DMG boot unsupported"
+    } else {
+        "logo and boot compatibility unchecked"
+    };
     Ok(format!(
-        "{} | {} x 16 KiB ROM | {} KiB cartridge RAM | battery={}\nfixed file bytes 0x0000..0x3fff | remaining banks 1..{} at 0x4000..{:#x}\nheader and global checksums match",
+        "{} | {} x 16 KiB ROM | {} KiB cartridge RAM | battery={}\nfixed file bytes 0x0000..0x3fff | remaining banks 1..{} at 0x4000..{:#x}\nheader and global checksums match\n{boot}",
         layout.mapper,
         layout.banks,
         layout.ram_kib,

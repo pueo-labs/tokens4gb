@@ -2,11 +2,47 @@
 
 Assembly language model and agent experiments for Game Boy, with a Rust host toolkit.
 
-**Status: Rust host inspector.** No target executable, model, benchmark, or physical hardware pass is claimed. This is independent homebrew, not affiliated with or endorsed by the hardware makers. Platform names describe compatibility.
+**Status: silent, authored SM83 walk.** The controller replay reaches three different shelter postcards in a DMG emulator starting at cartridge entry. It skips the boot ROM. No inference, audio, timing benchmark, stock boot or hardware pass is claimed. This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+
+## Walk home
+
+| The bridge | By the reeds | Straight home | After waiting |
+| --- | --- | --- | --- |
+| ![A turtle at the footbridge](docs/frames/bridge.png) | ![A light joins the turtle by the reeds](docs/frames/reeds.png) | ![Moon on water](docs/frames/alone.png) | ![A postcard about waiting](docs/frames/together.png) |
+
+These 160 by 144 frames come from the [controller replay](replay/src/main.rs). It maps four LCD shades to a dusk palette. No host art is overlaid.
+
+- **D-pad** moves the turtle. Walk east to the last plank and press **A** to sit. **B** or a direction leaves immediately. **Start** clears the walk. Release held buttons after starting.
+- At the bell, press **A** to make it sway. See what the shelter remembers.
+- From the start, tap Right twice, Down three times and Right three times. Wait on the diamond for 30 frames. Take three more steps east, then three north. Finish the walk with your companion. This observation takes priority over the bell.
+
+### Build and replay
+
+Install Rust with Clippy and rustfmt, a POSIX shell, and [RGBDS 1.0.5](https://github.com/gbdev/rgbds/releases/tag/v1.0.5) on PATH. Install FFmpeg, sha256sum and cmp for the separate image comparison. Run from the root.
+
+~~~sh
+cargo fetch --locked --manifest-path replay/Cargo.toml
+# No further network access required
+sh walk.sh
+sh verify-frames.sh
+cargo fmt --manifest-path replay/Cargo.toml --check
+cargo clippy --manifest-path replay/Cargo.toml --all-targets --frozen -- -D warnings
+~~~
+
+For manual play, load target/walk.gb with an emulator set to DMG and skip the bootstrap. The 48-byte logo field is deliberately blank. A stock DMG bootstrap would reject it. Do not distribute the image. The inspector reports the blank field even when the header and global sums are consistent.
+
+The [build receipt](docs/walk.sha256) ties the local 32 KiB ROM to four raw PPM captures. CI verifies the file hashes and compares every decoded README pixel against the corresponding capture. To try an edit, change the two lines of the Together card in [asm/walk.asm](asm/walk.asm) and its expectation in the replay. Use capital letters and spaces, up to 18 characters per line. Rebuild and inspect target/together.ppm. The original hash check should fail after a deliberate edit.
+
+### Evidence and limits
+
+- RGBDS 1.0.5 placed 2,788 bytes including header space in ROM0. The image has no mapper, cartridge RAM or saves. The linker map reports 11 bytes of WRAM state. Calls nest two deep with interrupts disabled, using four more bytes of stack by inspection. This is a static count.
+- Graphics use 91 tiles (1,456 bytes), 280 background map entries and four 32-byte Window rows. Two 8 by 8 objects can overlap a scanline. The game clears OAM at startup and writes the active objects and changed postcard during VBlank. See [Pan Docs on LCD control](https://gbdev.io/pandocs/LCDC.html) and [joypad reads](https://gbdev.io/pandocs/Joypad_Input.html).
+- The separate host replay uses gameboy_core 0.3.3 (Apache-2.0) with bitflags 1.3.2 (MIT or Apache-2.0). The standard library can inspect a file but cannot run SM83 instructions or render the LCD. This Rust core starts at $0100 without system media and permits a bounded, headless input replay. Neither crate enters the game. The local run used Rust 1.99.1.
+- The replay checks held input through boot and reset, early departure from the reeds, the gate, cancellation while A stays down, a fresh walk and the displayed letters and sprites. A second emulator, normal-speed input latency, peak stack, graphics slack under load and physical testing remain open.
 
 ## Check a local DMG build
 
-Install Rust with Clippy and rustfmt. The command uses only the standard library. No ROMs, emulator, boot image or network access are needed to run tests.
+Install Rust with Clippy and rustfmt. The command uses only the standard library. No ROMs, emulator, boot image or network access are needed to run the root inspector tests.
 
 ~~~sh
 cargo fmt --check
@@ -27,7 +63,7 @@ A nonzero exit means an unsupported profile, read failure or inconsistent image.
 
 For a failure exercise, copy a valid local build and flip one byte after offset 0x150. The copy should fail the global checksum. These sums only detect some accidental changes. They do not establish authenticity, boot logo validity, correct bank switching, WRAM fit or permission to distribute. Tests create synthetic images with no logo or game content.
 
-Next for [issue 1](https://github.com/pueo-labs/tokens4gb/issues/1) are a native boot and controller replay, then measured stack and display costs before setting a model budget. Cartridge RAM reported here does not increase the stock 8 KiB WRAM.
+Next for [issue 1](https://github.com/pueo-labs/tokens4gb/issues/1) are independent replay and measured stack and display costs before setting a model budget. Cartridge RAM reported here does not increase the stock 8 KiB WRAM.
 
 ## Why this machine
 
@@ -48,7 +84,7 @@ A few buttons and a little monochrome screen should make a place feel personal. 
 
 ## This platform’s Rust tools
 
-`rom inspect` checks mapper/header and bank layout. Planned tools include `model pack` which emits bank-sized tables, and `replay` which checks D-pad behavior, generated bytes and input responsiveness in a documented emulator. Evaluate RGBDS as the assembly toolchain; record the exact version used.
+`rom inspect` checks mapper/header and bank layout. The separate Rust replay checks the controller route and screen. Bank-aware model packing, token parity and input timing remain planned.
 
 ## Build order
 

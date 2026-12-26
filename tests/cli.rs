@@ -19,10 +19,17 @@ fn validates_an_image_and_rejects_trailing_bytes() {
     fs::write(&path, &image).unwrap();
     let output = inspect();
     assert!(output.status.success());
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(report.contains("0x4000..0x7fff"));
+    assert!(report.contains("stock DMG boot unsupported"));
+    image[0x104] = 1;
+    image[0x14f] += 1;
+    fs::write(&path, &image).unwrap();
+    let output = inspect();
     assert!(
         String::from_utf8(output.stdout)
             .unwrap()
-            .contains("0x4000..0x7fff")
+            .contains("boot compatibility unchecked")
     );
     image.push(0);
     fs::write(&path, image).unwrap();
