@@ -40,4 +40,5 @@ jobs:
           sh walk.sh
           cargo fmt --manifest-path replay/Cargo.toml --check
           cargo clippy --manifest-path replay/Cargo.toml --frozen --all-targets -- -D warnings
+          cargo test --manifest-path replay/Cargo.toml --frozen
           sh verify-frames.sh

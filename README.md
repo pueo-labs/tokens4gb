@@ -25,6 +25,7 @@ cargo fetch --locked --manifest-path replay/Cargo.toml
 # No further network access required
 sh walk.sh
 sh verify-frames.sh
+cargo test --manifest-path replay/Cargo.toml --frozen
 cargo fmt --manifest-path replay/Cargo.toml --check
 cargo clippy --manifest-path replay/Cargo.toml --all-targets --frozen -- -D warnings
 ~~~
@@ -81,6 +82,21 @@ A few buttons and a little monochrome screen should make a place feel personal. 
 - The game owns state, saves, and allowed actions. The on-target harness gives the model only relevant state, validates output, applies a fixed budget, and supports cancel and a truthful fallback. Model output never directly edits game state.
 - Keep builds reproducible offline after explicit asset/tool acquisition. Record tool versions on receipts; test newer supported versions before adopting them. No proprietary firmware, commercial games, or borrowed art/audio in the repository. Audit weights, boot/header requirements, branding and assets before any public binary release.
 - Keep separate receipts for host math, target math, visible gameplay, and physical hardware. Show measured input latency, memory and inference timing beside the exact build used. A synthetic kernel fixture is not a completed model, and an emulator pass is not a hardware pass.
+
+## How much of a walk fits in 180 bytes?
+
+The [host experiment](replay/src/trail.rs) locates the turtle in each displayed frame by matching its opaque pixels, including the seated and mirrored poses. It then checks every decoded position against that raw trace. Each route lasts 1,800 frames.
+
+| Route | Bytes including header |
+| --- | ---: |
+| Straight home | 35 |
+| Ring the bell | 35 |
+| Turn back and cross again | 67 |
+| Wait by the reeds, then pause 900 more frames | 47 |
+
+Five bytes store the starting tile, duration and move count. Each move takes two bytes for its frame and direction. Waiting takes no extra space. Even the final frame fits the frame field. A walk with an 88th move or a jump across tiles yields no record. These bytes describe positions only. The host test also checks the card transition between frames 29 and 30 at the reeds.
+
+There is no trail in the cartridge yet. A native version still needs explicit cancellation on Start even when the turtle stays put, memory and timing measurements, and a comparison with the original walk to check that a second light never changes play or obscures the companion.
 
 ## This platform’s Rust tools
 
