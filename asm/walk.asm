@@ -112,10 +112,20 @@ Loop:
     cp 144
     jr c, .wait
     call Update
+IF DEF(TRAIL)
+    call TrailTick
+ENDC
     call Draw
+IF DEF(PROBE)
+    call TrailProbe
+ENDC
     jr Loop
 
 Reset:
+IF DEF(TRAIL)
+    call ClearTrail
+ResetLive:
+ENDC
     xor a
     ld hl, XPos
     ld b, StateEnd - XPos
@@ -167,6 +177,15 @@ Update:
 .ready
     bit 7, d
     jp nz, Reset
+IF DEF(TRAIL)
+    ; Select alone. Directions and B still leave the shelter immediately.
+    bit 6, d
+    jr z, .ordinary
+    ld a, c
+    cp $40
+    jp z, SelectTrail
+.ordinary
+ENDC
     bit 5, c
     jr nz, .leave
     ld a, c
@@ -350,6 +369,13 @@ Message:
     ld a, [Seated]
     and a
     jr z, .walking
+IF DEF(TRAIL)
+    ld a, [Mode]
+    cp ReportFull
+    ld de, FullCard
+    ld a, 9
+    ret z
+ENDC
     ld a, [Met]
     and a
     ld de, Together
@@ -411,6 +437,12 @@ Sit:      card "A  SIT AT SHELTER", "B  LEAVE"
 Alone:    card "MOON ON WATER", "A LONG WAY HOME"
 Echo:     card "THE BELL SWAYED", "THE LAKE ANSWERED"
 Together: card "YOU WAITED FOR ME", "WE CAME HOME"
+IF DEF(TRAIL)
+FullCard: card "WALK TOO LONG", "START  NEW WALK"
+ENDC
 
 INCLUDE "asm/tiles.inc"
 INCLUDE "asm/map.inc"
+IF DEF(TRAIL)
+    INCLUDE "asm/trail.inc"
+ENDC

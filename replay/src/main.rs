@@ -1,10 +1,11 @@
 //! Replay the assembled, local, logo-free development build on a DMG core.
 use gameboy_core::{
     Button::{self, *},
-    CGBColor, Color, Gameboy, PixelMapper, RTC, StepResult,
+    CGBColor, Color, Gameboy, PixelMapper, RTC,
 };
 use std::{fs, io::Read};
 
+mod second;
 mod trail;
 
 struct Clock;
@@ -13,10 +14,11 @@ impl RTC for Clock {
         0
     }
 }
-struct Screen([u8; 160 * 144]);
+struct Screen([u8; 160 * 144], u8);
 impl PixelMapper for Screen {
     fn map_pixel(&mut self, i: usize, color: Color) {
         self.0[i] = color as u8;
+        self.1 += u8::from(i == self.0.len() - 1);
     }
     fn cgb_map_pixel(&mut self, _: usize, _: CGBColor) {
         panic!("unexpected CGB frame");
@@ -30,8 +32,11 @@ struct Walk {
 }
 impl Walk {
     fn new() -> Self {
+        Self::load("walk")
+    }
+    fn load(name: &str) -> Self {
         let mut rom = Vec::new();
-        fs::File::open("target/walk.gb")
+        fs::File::open(format!("target/{name}.gb"))
             .unwrap()
             .take(32769)
             .read_to_end(&mut rom)
@@ -43,25 +48,34 @@ impl Walk {
             "this replay requires a deliberately blank logo"
         );
         assert_eq!(&rom[0x147..0x14a], &[0, 0, 0]);
-        let symbols = include_str!("../../target/walk.sym");
-        let start = symbols
-            .lines()
-            .find_map(|s| s.strip_suffix(" Tiles")?.strip_prefix("00:"))
-            .unwrap();
-        let base = usize::from_str_radix(start, 16).unwrap();
-        let tiles = rom[base..base + 91 * 16].to_owned();
+        let symbols = fs::read_to_string(format!("target/{name}.sym")).unwrap();
+        let address = |label: &str| {
+            let raw = symbols
+                .lines()
+                .find_map(|s| s.strip_suffix(label)?.strip_prefix("00:"))
+                .unwrap();
+            usize::from_str_radix(raw, 16).unwrap()
+        };
+        let tiles = rom[address(" Tiles")..address(" TilesEnd")].to_owned();
         let gb = Gameboy::from_rom(rom, Box::new(Clock)).unwrap();
         Self {
             gb,
-            screen: Screen([0; 160 * 144]),
+            screen: Screen([0; 160 * 144], 0),
             tiles,
         }
     }
     fn frames(&mut self, count: usize) {
         for _ in 0..count {
+            // gameboy_core can report AudioBufferFull instead of a coincident
+            // VBlank. The last pixel is drawn twice, first by the background
+            // and then by the Window. Stop after both, before the next poll.
+            self.screen.1 = 0;
             assert!(
-                (0..200_000).any(|_| self.gb.emulate(&mut self.screen) == StepResult::VBlank),
-                "no VBlank"
+                (0..200_000).any(|_| {
+                    self.gb.emulate(&mut self.screen);
+                    self.screen.1 == 2
+                }),
+                "no complete LCD frame"
             );
         }
     }
@@ -121,6 +135,7 @@ impl Walk {
 }
 fn main() {
     trail::compare();
+    second::controls();
     let mut w = Walk::new();
     w.gb.press_button(Right);
     w.frames(16);

@@ -16,6 +16,14 @@ These 160 by 144 frames come from the [controller replay](replay/src/main.rs). I
 - At the bell, press **A** to make it sway. See what the shelter remembers.
 - From the start, tap Right twice, Down three times and Right three times. Wait on the diamond for 30 frames. Take three more steps east, then three north. Finish the walk with your companion. This observation takes priority over the bell.
 
+### Meet your previous walk
+
+![The old walk pauses at the reeds while the turtle reaches the shelter](docs/frames/previous.png)
+
+Try the optional `target/trail.gb` with the same DMG skip-boot settings. Wait at the reeds on your first trip. Sit at the shelter, release A, then tap **Select** alone to start a second trip. Hurry east along the main bridge. The hollow ring still takes the detour and waits where you waited. It yields to the turtle and companion.
+
+**Select** hides or reveals the moving ring. **Start** discards both trips and begins a fresh recording. If the first trip exceeds 87 moves or 1,800 frames, Select at the shelter reports `WALK TOO LONG`. No partial trail plays. Nothing is saved to cartridge RAM.
+
 ### Build and replay
 
 Install Rust with Clippy and rustfmt, a POSIX shell, and [RGBDS 1.0.5](https://github.com/gbdev/rgbds/releases/tag/v1.0.5) on PATH. Install FFmpeg, sha256sum and cmp for the separate image comparison. Run from the root.
@@ -32,9 +40,9 @@ cargo clippy --manifest-path replay/Cargo.toml --all-targets --frozen -- -D warn
 
 For manual play, load target/walk.gb with an emulator set to DMG and skip the bootstrap. The 48-byte logo field is deliberately blank. A stock DMG bootstrap would reject it. Do not distribute the image. The inspector reports the blank field even when the header and global sums are consistent.
 
-The [build receipt](docs/walk.sha256) ties the local 32 KiB ROM to four raw PPM captures. CI verifies the file hashes and compares every decoded README pixel against the corresponding capture. To try an edit, change the two lines of the Together card in [asm/walk.asm](asm/walk.asm) and its expectation in the replay. Use capital letters and spaces, up to 18 characters per line. Rebuild and inspect target/together.ppm. The original hash check should fail after a deliberate edit.
+The [build receipt](docs/walk.sha256) ties three local 32 KiB builds to five raw PPM captures. The original `walk.gb` and its four pictures keep their original hashes. The fifth picture comes from `trail.gb`. Only the replay harness needs `probe.gb`. CI verifies the file hashes and compares every decoded README pixel against the corresponding capture. To try an edit, change the two lines of the Together card in [asm/walk.asm](asm/walk.asm) and its expectations in the replay. Use capital letters and spaces, up to 18 characters per line. Rebuild and inspect target/together.ppm. The original hash check should fail after a deliberate edit.
 
-### Evidence and limits
+### Original walk evidence and limits
 
 - RGBDS 1.0.5 placed 2,788 bytes including header space in ROM0. The image has no mapper, cartridge RAM or saves. The linker map reports 11 bytes of WRAM state. Calls nest two deep with interrupts disabled, using four more bytes of stack by inspection. This is a static count.
 - Graphics use 91 tiles (1,456 bytes), 280 background map entries and four 32-byte Window rows. Two 8 by 8 objects can overlap a scanline. The game clears OAM at startup and writes the active objects and changed postcard during VBlank. See [Pan Docs on LCD control](https://gbdev.io/pandocs/LCDC.html) and [joypad reads](https://gbdev.io/pandocs/Joypad_Input.html).
@@ -96,7 +104,7 @@ The [host experiment](replay/src/trail.rs) locates the turtle in each displayed 
 
 Five bytes store the starting tile, duration and move count. Each move takes two bytes for its frame and direction. Waiting takes no extra space. Even the final frame fits the frame field. A walk with an 88th move or a jump across tiles yields no record. These bytes describe positions only. The host test also checks the card transition between frames 29 and 30 at the reeds.
 
-There is no trail in the cartridge yet. A native version still needs explicit cancellation on Start even when the turtle stays put, memory and timing measurements, and a comparison with the original walk to check that a second light never changes play or obscures the companion.
+The [optional SM83 implementation](asm/trail.inc) now replays all 7,200 positions against those traces. The [native comparison](docs/previous.md) checks the original screen outside the ring, the wait counter, both length limits and immediate cancellation. A blind comparison of the ring with the companion and a second emulator remain open.
 
 ## This platform’s Rust tools
 
