@@ -1,9 +1,16 @@
 #!/bin/sh
 set -eu
 mkdir -p target
-rgbasm -Wall -Werror -o target/walk.o asm/walk.asm
-rgblink -m target/walk.map -n target/walk.sym -o target/walk.gb target/walk.o
-# Header and global sums only. Leave the logo blank.
-rgbfix -f hg -p 0 -t "WALK HOME" target/walk.gb
-cargo run --quiet --frozen -- inspect target/walk.gb
+assemble() {
+    name=$1
+    shift
+    rgbasm -Wall -Werror "$@" -o "target/$name.o" asm/walk.asm
+    rgblink -m "target/$name.map" -n "target/$name.sym" -o "target/$name.gb" "target/$name.o"
+    # Header and global sums only. Leave the logo blank.
+    rgbfix -f hg -p 0 -t "WALK HOME" "target/$name.gb"
+    cargo run --quiet --frozen -- inspect "target/$name.gb"
+}
+assemble walk
+assemble trail -D TRAIL
+assemble probe -D TRAIL -D PROBE
 cargo run --frozen --release --manifest-path replay/Cargo.toml

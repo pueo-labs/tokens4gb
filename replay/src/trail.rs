@@ -1,8 +1,8 @@
-//! Host-only feasibility check. No controller bytes or cartridge changes.
+//! Independent position oracle for the optional second walk.
 use super::{A, Button, Down, Left, Right, Up, Walk};
 
-type Point = (u8, u8);
-const FRAMES: usize = 1800;
+pub(super) type Point = (u8, u8);
+pub(super) const FRAMES: usize = 1800;
 const LIMIT: usize = 180;
 
 // Origin, duration (little endian), move count, then one absolute frame and direction
@@ -59,7 +59,7 @@ fn decode(record: &[u8]) -> Vec<Point> {
 impl Walk {
     // Locate the actual sprite, including seated and horizontally flipped
     // poses, independently of the controller schedule and game state.
-    fn turtle(&self) -> Point {
+    pub(super) fn turtle(&self) -> Point {
         let mut found = None;
         for y in 9..=12 {
             for x in 2..=17 {
@@ -107,7 +107,9 @@ pub fn compare() {
             w.frames(1);
             raw.push(w.turtle());
         };
-        let tap = |w: &mut Walk, raw: &mut Vec<Point>, key: Button| {
+        let mut inputs = vec![None; FRAMES];
+        let mut tap = |w: &mut Walk, raw: &mut Vec<Point>, key: Button| {
+            inputs[raw.len()] = Some(key);
             w.gb.press_button(key);
             sample(w, raw);
             w.gb.release_button(key);
@@ -150,6 +152,7 @@ pub fn compare() {
         }
         let record = encode(&raw).expect("ordinary route overflow");
         assert_eq!(decode(&record), raw);
+        super::second::compare(name, &inputs, &raw, record[4]);
         println!(
             "{name} matched {FRAMES} displayed positions in {} bytes",
             record.len()
