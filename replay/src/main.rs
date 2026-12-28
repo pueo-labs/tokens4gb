@@ -6,6 +6,8 @@ use gameboy_core::{
 use std::{fs, io::Read};
 
 mod second;
+#[cfg(test)]
+mod showcase;
 mod trail;
 
 struct Clock;
