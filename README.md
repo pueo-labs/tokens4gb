@@ -106,6 +106,25 @@ Five bytes store the starting tile, duration and move count. Each move takes two
 
 The [optional SM83 implementation](asm/trail.inc) now replays all 7,200 positions against those traces. The [native comparison](docs/previous.md) checks the original screen outside the ring, the wait counter, both length limits and immediate cancellation. A blind comparison of the ring with the companion and a second emulator remain open.
 
+## Host showcase
+
+The canonical image is the unframed 160 by 144 DMG display (`docs/frames/together.png`), also exported as an unframed 3x SVG.
+
+[![Walk Home DMG host showcase. The dusk LCD stays fixed inside the framed bezel.](docs/showcase/fixed.svg)](docs/showcase/native.svg)
+
+[Unframed DMG replay](docs/showcase/native.svg) ·
+[Left](docs/showcase/left.svg) · [Fixed](docs/showcase/fixed.svg) · [Right](docs/showcase/right.svg)
+
+Open the three framed SVGs at the same zoom. The dusk backdrop, handheld shell and bezel highlight shift by different amounts while the 160 by 144 display stays fixed at (144, 108) in every 768 by 648 view. The surround is an original host illustration and is absent from the cartridge. No CRT effect, pixel tinting, boot milestone or physical hardware claim is made.
+
+After running `sh walk.sh`, verify the views from the repository root:
+
+~~~sh
+cargo test --manifest-path replay/Cargo.toml --frozen compare_views
+~~~
+
+To regenerate the four SVGs after an intentional scene change, run that command with `DMG_SHOWCASE_REFRESH=1`, inspect the diff, then repeat without it. The [showcase check](replay/src/showcase.rs) reads every LCD pixel back from the color runs, rejects gaps and overlaps, checks that the screen block is painted last outside every surround layer, and fails on a one-pixel change.
+
 ## This platform’s Rust tools
 
 `rom inspect` checks mapper/header and bank layout. The separate Rust replay checks the controller route and screen. Bank-aware model packing, token parity and input timing remain planned.
