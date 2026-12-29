@@ -110,6 +110,10 @@ The [optional SM83 implementation](asm/trail.inc) now replays all 7,200 position
 
 `sh walk.sh` also builds an optional `target/living.gb` (+496 ROM0 bytes, +5 WRAM0 bytes over `walk.gb`, leaving the static builds and [build receipt](docs/walk.sha256) untouched). While seated at the shelter, 14 of 280 background cells animate across 8 four-shade cels (raindrops over the roof, swaying reeds, water shimmer, and a 48-frame bounded native reply-window pane) using 277 asset bytes compared to 2,400 bytes for 8 prepacked full maps. The Window postcard stays bit-identical to `walk.gb`, **B**, a direction, or **Start** cancels in one displayed frame, and the diagnostic probe records worst-case post-draw `LY 150`. See [docs/living.md](docs/living.md) for the equal-budget table, planted-fault checks, and open limits (no audio, inference, second emulator, or hardware pass claimed).
 
+### Low Water baked-camera clue
+
+`sh walk.sh` also builds optional standalone DMG images from [asm/lock.asm](asm/lock.asm): `target/lock.gb` (four-shade ordered dither), `target/lock_silhouette.gb` (high-contrast silhouette), and diagnostic `target/lock_probe.gb` (3,259 ROM0 bytes, 13 WRAM0 bytes, leaving `walk.gb`, `trail.gb`, `probe.gb`, `living.gb`, and [docs/walk.sha256](docs/walk.sha256) untouched). Four baked 12 by 8 views share one 58-tile dictionary (896 scene asset bytes vs 960 bytes for a 32 by 14 horizontal pan strip and 6,144 bytes for four raw 96 by 64 bitmaps). The controller replay enters the drained lock, turns to reveal the dark mark behind the railing, refuses premature neighbor choices, picks East or West without extra buttons or text entry, leaves and reopens with zero missing or duplicated clues, records worst-case turn `LY 151`, and compares monochrome clue contrast (`+0.605` dither vs `+0.878` silhouette shade steps). See [docs/lock.md](docs/lock.md) for full measurements and open limits.
+
 ## Host showcase
 
 The canonical image is the unframed 160 by 144 DMG display (`docs/frames/together.png`), also exported as an unframed 3x SVG.
