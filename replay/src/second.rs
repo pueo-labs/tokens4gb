@@ -7,7 +7,7 @@ use super::{
 };
 
 impl Walk {
-    fn frame(&mut self, key: Option<Button>) {
+    pub(super) fn frame(&mut self, key: Option<Button>) {
         if let Some(k) = key {
             self.gb.press_button(k);
         }
@@ -17,7 +17,7 @@ impl Walk {
         }
     }
 
-    fn glyph(&self, slot: usize) -> u8 {
+    pub(super) fn glyph(&self, slot: usize) -> u8 {
         (0..26)
             .find(|letter| {
                 let base = (usize::from(*letter) + 65) * 16;

@@ -116,8 +116,14 @@ IF DEF(TRAIL)
     call TrailTick
 ENDC
     call Draw
+IF DEF(LIVING)
+    call LivingTick
+ENDC
 IF DEF(PROBE)
     call TrailProbe
+ENDC
+IF DEF(LIVING_PROBE)
+    call LivingProbe
 ENDC
     jr Loop
 
@@ -125,6 +131,9 @@ Reset:
 IF DEF(TRAIL)
     call ClearTrail
 ResetLive:
+ENDC
+IF DEF(LIVING)
+    call LivingReset
 ENDC
     xor a
     ld hl, XPos
@@ -445,4 +454,7 @@ INCLUDE "asm/tiles.inc"
 INCLUDE "asm/map.inc"
 IF DEF(TRAIL)
     INCLUDE "asm/trail.inc"
+ENDC
+IF DEF(LIVING)
+    INCLUDE "asm/living.inc"
 ENDC
