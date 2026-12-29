@@ -10,6 +10,7 @@ use std::{
 };
 
 mod living;
+mod lock;
 mod second;
 #[cfg(test)]
 mod showcase;
@@ -155,6 +156,7 @@ fn main() {
     trail::compare();
     second::controls();
     living::verify();
+    lock::verify();
     let mut w = Walk::new();
     w.gb.press_button(Right);
     w.frames(16);
