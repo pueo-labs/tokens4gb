@@ -3,12 +3,25 @@ use gameboy_core::{
     Button::{self, *},
     CGBColor, Color, Gameboy, PixelMapper, RTC,
 };
-use std::{fs, io::Read};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
+mod living;
 mod second;
 #[cfg(test)]
 mod showcase;
 mod trail;
+
+fn repo_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+}
+
+fn target_path(name: &str) -> PathBuf {
+    repo_root().join("target").join(name)
+}
 
 struct Clock;
 impl RTC for Clock {
@@ -38,11 +51,15 @@ impl Walk {
     }
     fn load(name: &str) -> Self {
         let mut rom = Vec::new();
-        fs::File::open(format!("target/{name}.gb"))
+        fs::File::open(target_path(&format!("{name}.gb")))
             .unwrap()
             .take(32769)
             .read_to_end(&mut rom)
             .unwrap();
+        let symbols = fs::read_to_string(target_path(&format!("{name}.sym"))).unwrap();
+        Self::from_rom_and_symbols(rom, &symbols)
+    }
+    fn from_rom_and_symbols(rom: Vec<u8>, symbols: &str) -> Self {
         assert_eq!(rom.len(), 32768);
         assert_eq!(
             &rom[0x104..0x134],
@@ -50,7 +67,6 @@ impl Walk {
             "this replay requires a deliberately blank logo"
         );
         assert_eq!(&rom[0x147..0x14a], &[0, 0, 0]);
-        let symbols = fs::read_to_string(format!("target/{name}.sym")).unwrap();
         let address = |label: &str| {
             let raw = symbols
                 .lines()
@@ -132,12 +148,13 @@ impl Walk {
         for shade in self.screen.0 {
             ppm.extend(colors[shade as usize]);
         }
-        fs::write(format!("target/{name}.ppm"), ppm).unwrap();
+        fs::write(target_path(&format!("{name}.ppm")), ppm).unwrap();
     }
 }
 fn main() {
     trail::compare();
     second::controls();
+    living::verify();
     let mut w = Walk::new();
     w.gb.press_button(Right);
     w.frames(16);

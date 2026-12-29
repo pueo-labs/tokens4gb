@@ -106,6 +106,10 @@ Five bytes store the starting tile, duration and move count. Each move takes two
 
 The [optional SM83 implementation](asm/trail.inc) now replays all 7,200 positions against those traces. The [native comparison](docs/previous.md) checks the original screen outside the ring, the wait counter, both length limits and immediate cancellation. A blind comparison of the ring with the companion and a second emulator remain open.
 
+### Living four-shade shelter postcard
+
+`sh walk.sh` also builds an optional `target/living.gb` (+496 ROM0 bytes, +5 WRAM0 bytes over `walk.gb`, leaving the static builds and [build receipt](docs/walk.sha256) untouched). While seated at the shelter, 14 of 280 background cells animate across 8 four-shade cels (raindrops over the roof, swaying reeds, water shimmer, and a 48-frame bounded native reply-window pane) using 277 asset bytes compared to 2,400 bytes for 8 prepacked full maps. The Window postcard stays bit-identical to `walk.gb`, **B**, a direction, or **Start** cancels in one displayed frame, and the diagnostic probe records worst-case post-draw `LY 150`. See [docs/living.md](docs/living.md) for the equal-budget table, planted-fault checks, and open limits (no audio, inference, second emulator, or hardware pass claimed).
+
 ## Host showcase
 
 The canonical image is the unframed 160 by 144 DMG display (`docs/frames/together.png`), also exported as an unframed 3x SVG.

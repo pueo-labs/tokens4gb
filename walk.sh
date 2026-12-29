@@ -13,4 +13,6 @@ assemble() {
 assemble walk
 assemble trail -D TRAIL
 assemble probe -D TRAIL -D PROBE
+assemble living -D LIVING
+assemble living_probe -D LIVING -D LIVING_PROBE
 cargo run --frozen --release --manifest-path replay/Cargo.toml
