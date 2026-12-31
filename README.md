@@ -114,6 +114,10 @@ The [optional SM83 implementation](asm/trail.inc) now replays all 7,200 position
 
 `sh walk.sh` also builds optional standalone DMG images from [asm/lock.asm](asm/lock.asm): `target/lock.gb` (four-shade ordered dither), `target/lock_silhouette.gb` (high-contrast silhouette), and diagnostic `target/lock_probe.gb` (3,259 ROM0 bytes, 13 WRAM0 bytes, leaving `walk.gb`, `trail.gb`, `probe.gb`, `living.gb`, and [docs/walk.sha256](docs/walk.sha256) untouched). Four baked 12 by 8 views share one 58-tile dictionary (896 scene asset bytes vs 960 bytes for a 32 by 14 horizontal pan strip and 6,144 bytes for four raw 96 by 64 bitmaps). The controller replay enters the drained lock, turns to reveal the dark mark behind the railing, refuses premature neighbor choices, picks East or West without extra buttons or text entry, leaves and reopens with zero missing or duplicated clues, records worst-case turn `LY 151`, and compares monochrome clue contrast (`+0.605` dither vs `+0.878` silhouette shade steps). See [docs/lock.md](docs/lock.md) for full measurements and open limits.
 
+### Low Water DMG Chapter 1 pocket RPG
+
+`sh walk.sh` also builds optional standalone `MBC5 + RAM + BATTERY` DMG images from [asm/lowwater.asm](asm/lowwater.asm): `target/lowwater.gb` (5,442 ROM0 bytes, 46 WRAM0 bytes = 30 canonical/runtime + 16 ephemeral ML, 1,088 VRAM tile bytes, 28 packed `i8` weight bytes) and diagnostic `target/lowwater_probe.gb` (5,575 ROM0 bytes, worst post-probe `LY 152`), leaving all Walk Home and Lock artifacts untouched byte-for-byte. The playable DMG cartridge includes a walkable four-shade village circuit (Kit at Dock, Ivo at Sluice Gate, Nell at Seed Beds), a two-button crossing verb wheel (`BRACE`, `RELAY`, `ANCHOR`) with slip retry, four canonical histories (`H0..H3`) with five pairwise-distinct 160 by 112 scenes, a four-channel DMG APU melody whose arrangement shifts on gate choice (with safe one-time CH3 wave load and quiet-rest ending), canonical-only 12-byte `LW01` battery SRAM verified across cold-boot power cycles, and an optional capped 3-frame SM83 integer look-back job (OFF by default; zero required wait on late open, 1-frame `B` cancel, and verified `model-off == model-on` invariance across state, pixels, 8 KiB SRAM, and APU PCM). Run `cargo run --frozen -- lowwater` for the host oracle and stock 8 KiB WRAM budget report, and see [docs/lowwater.md](docs/lowwater.md) for full receipts, planted negative controls, and open limits (no second emulator, stock DMG boot ROM, human blind comparison, or physical DMG pass claimed).
+
 ## Host showcase
 
 The canonical image is the unframed 160 by 144 DMG display (`docs/frames/together.png`), also exported as an unframed 3x SVG.
@@ -135,7 +139,7 @@ To regenerate the four SVGs after an intentional scene change, run that command 
 
 ## This platform’s Rust tools
 
-`rom inspect` checks mapper/header and bank layout. The separate Rust replay checks the controller route and screen. Bank-aware model packing, token parity and input timing remain planned.
+`rom inspect` checks mapper/header and bank layout, and `rom lowwater` runs the Low Water DMG Chapter 1 reference oracle, `LW_CARD_V1` look-back contract, and stock 8 KiB WRAM budget checks. The separate Rust replay checks controller routes, screens, MBC5 SRAM cold boots, and 4-channel APU output. Bank-aware model packing, multi-token parity and physical timing remain planned.
 
 ## Build order
 

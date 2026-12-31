@@ -96,7 +96,8 @@ fn run() -> Result<String, String> {
         [cmd, path] if cmd == "inspect" => {
             report(File::open(Path::new(path)).map_err(|e| e.to_string())?)
         }
-        _ => Err("usage: rom inspect PATH".into()),
+        [cmd] if cmd == "lowwater" => rom::lowwater::format_cli_report(),
+        _ => Err("usage: rom inspect PATH | rom lowwater".into()),
     }
 }
 
