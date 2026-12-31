@@ -11,6 +11,7 @@ use std::{
 
 mod living;
 mod lock;
+mod lowwater;
 mod second;
 #[cfg(test)]
 mod showcase;
@@ -157,6 +158,7 @@ fn main() {
     second::controls();
     living::verify();
     lock::verify();
+    lowwater::verify();
     let mut w = Walk::new();
     w.gb.press_button(Right);
     w.frames(16);
