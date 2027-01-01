@@ -2,7 +2,9 @@
 
 Assembly language model and agent experiments for Game Boy, with a Rust host toolkit.
 
-**Status: silent, authored SM83 walk.** The controller replay reaches three different shelter postcards in a DMG emulator starting at cartridge entry. It skips the boot ROM. No inference, audio, timing benchmark, stock boot or hardware pass is claimed. This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+**Status: authored SM83 prototypes, no language model yet.** Controller replays run in one DMG emulator core from cartridge entry and skip the boot ROM. Walk Home is silent. The optional Low Water cartridge has four-channel music and a small selector with hand-written weights. No generated token, kernel timing, stock boot or hardware pass is claimed. This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+
+[Roadmap](ROADMAP.md) · [Hardware budget](docs/hardware-budget.md) · [Model plan](docs/model-plan.md) · [Prior art](docs/prior-art.md)
 
 ## Walk home
 
@@ -142,6 +144,8 @@ To regenerate the four SVGs after an intentional scene change, run that command 
 `rom inspect` checks mapper/header and bank layout, and `rom lowwater` runs the Low Water DMG Chapter 1 reference oracle, `LW_CARD_V1` look-back contract, and stock 8 KiB WRAM budget checks. The separate Rust replay checks controller routes, screens, MBC5 SRAM cold boots, and 4-channel APU output. Bank-aware model packing, multi-token parity and physical timing remain planned.
 
 ## Build order
+
+The [roadmap](ROADMAP.md) breaks these steps into milestones with evidence for each.
 
 1. Measure the platform’s real memory and timing envelope; boot a visible original screen and play one fully authored interaction, including cancel.
 2. Match the Rust reference on the target assembly kernels, verify packed weights, and generate one exact token from a real small checkpoint. A corrupted-weight or wrong-output fixture must fail.
