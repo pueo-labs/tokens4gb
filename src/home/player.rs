@@ -267,7 +267,7 @@ impl Player<'_> {
                 }
             } else if self.in_native("CountMeteors") {
                 // The list of numbers is up when the paper is.
-                if self.byte("wPaperY") == 104 {
+                if self.byte("wPaperY") == 100 {
                     for _ in 0..self.byte("wGame") {
                         self.tap(pad::DOWN);
                     }

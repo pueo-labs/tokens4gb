@@ -365,7 +365,7 @@ PaperRaise:
     add a
     add a
     ld b, a
-    ld a, 144
+    ld a, 140            ; four lines of margin under the last words
     sub b
     ld [wPaperGoal], a
     ret
@@ -451,7 +451,7 @@ OpWho:
     jp SavePC
 EnsurePaper:
     ld a, [wPaperY]
-    cp 112
+    cp 108
     ret z
     ld a, 4
     jp PaperOpen
@@ -608,7 +608,7 @@ CaptionSoon:
     ld [wLaterText + 1], a
     ldh a, [hBank]
     ld [wLaterBank], a
-    ld a, 6
+    ld a, 7
     ld [wLater], a
     ret
 CaptionWrite:
@@ -616,18 +616,17 @@ CaptionWrite:
     dec [hl]
     ld a, [hl]
     jr z, .raise
-    cp 5
+    cp 6
     jr z, .rule
     dec a
     jr z, .second
     dec a
     jr z, .first
-    ; 4 and 3 clear the two rows
-    dec a
-    ld hl, MapPaper + 64
-    jr z, .clear
-    ld hl, MapPaper + 32
-.clear
+    ; 5 to 3 clear the rows, one more than the words need
+    swap a
+    add a
+    ld l, a
+    ld h, HIGH(MapPaper)
     ld a, TILE_SPACE
     jr .fill
 .rule
