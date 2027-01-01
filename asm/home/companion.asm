@@ -1,0 +1,950 @@
+; Wick, a small light that keeps the walker company.
+;
+; The loop: read state into wObs, ask the policy for one tool call, check the
+; call, carry it out, watch what happened, remember it. Select stops Wick at
+; once and for good until Select is pressed again. Nothing in the story waits
+; for Wick.
+;
+; The policy is a table of authored rules. It is not a learned model. Anything
+; that fills the same contract can stand in its place:
+;   in   wObs, OBS_SIZE bytes, read only
+;   out  A = tool, B = argument
+;   may  use any register and the story bank, and must return within a frame
+
+DEF T_FOLLOW EQU 0
+DEF T_SAY EQU 1          ; argument: line
+DEF T_LEAD EQU 2         ; argument: neighbour index
+DEF T_HUM EQU 3          ; join the score while the walker rests
+DEF T_GLOW EQU 4         ; brighten for a moment
+DEF T_SETTLE EQU 5       ; land on the shell
+DEF T_REMEMBER EQU 6     ; argument: fact
+DEF TOOL_COUNT EQU 7
+
+DEF WICK_ABSENT EQU 0
+DEF WICK_HERE EQU 1
+
+; Conditions the rule table may use
+DEF C_ALWAYS EQU 0
+DEF C_FIRST EQU 1        ; first walk ever
+DEF C_SAME EQU 2         ; kept the same tune here as last time
+DEF C_OTHER EQU 3        ; kept a different one
+DEF C_HURRY EQU 4        ; hurried here for more than n seconds
+DEF C_SLOWED EQU 5       ; hurried here last walk, not this one
+DEF C_SAT EQU 6          ; sat here at least n seconds
+DEF C_SAT_AGAIN EQU 7    ; sat here on both walks
+DEF C_SAT_NEW EQU 8      ; never stopped here last time
+DEF C_TURNED EQU 9       ; turned back here
+DEF C_ALL EQU 10         ; found everything here tonight
+DEF C_HABIT EQU 11       ; kept one tune here at least n times, ever
+DEF C_MET EQU 12         ; how Wick joined: 1 by sitting, 2 by catching up
+DEF C_IGNORED EQU 13     ; leads not followed on this walk
+DEF C_STILL EQU 14       ; no input for n quarter seconds
+DEF C_FLAG EQU 15        ; story flag n
+DEF C_MISSED EQU 16      ; nothing found here, most of the way across
+DEF C_SKIPPED EQU 17     ; kept nothing here last walk
+DEF C_SEATED EQU 18      ; sitting now
+DEF C_LEADABLE EQU 19    ; something new ahead, and the walker likes hints
+DEF C_LONER EQU 20       ; over many walks, prefers to find things alone
+DEF C_WALKS EQU 21       ; at least n walks finished
+DEF C_NOTED EQU 22       ; fact n is in long memory
+DEF C_ARRIVED EQU 23     ; less than n seconds in this place
+DEF C_KEPT EQU 24        ; kept a tune here tonight
+
+DEF FACT_SITTER EQU 0
+DEF FACT_RUNNER EQU 1
+DEF FACT_LOOKER EQU 2
+
+DEF ANY EQU $ff
+MACRO rule ; place, condition, value, tool, argument
+    db \1, \2, \3, \4, \5
+ENDM
+
+DEF OBS_SIZE EQU 12
+SECTION "Companion", WRAM0
+wObs:
+wObsPlace: db
+wObsSeconds: db          ; in this place
+wObsStill: db            ; quarter seconds without input
+wObsPose: db
+wObsFound: db            ; bits for the three cards here
+wObsKept: db             ; 0, or 1 to 3
+wObsLastKept: db         ; the same, one walk ago
+wObsFar: db              ; quarter of the place reached, 0 to 3
+wObsAhead: db            ; neighbour with something new, or $ff
+wObsWords: db            ; lines left for this place
+wObsIgnored: db
+wObsWalks: db
+wWick: db
+wWickX: dw
+wWickY: db
+wWickTool: db            ; tool in progress
+wWickArg: db
+wWickClock: db           ; quarter seconds left for it
+wWickGlow: db
+wWickWords: db
+
+wRejected: db            ; calls refused by the check, for tests
+wTrace: ds 24            ; the last eight calls: tool, argument, outcome
+wTraceAt: db
+wSaid: ds 8
+
+SECTION "Companion code", ROM0
+; A new place: fresh words, no unfinished business.
+CompanionArrive:
+    ld a, 3
+    ld [wWickWords], a
+    xor a
+    ld [wWickTool], a
+    ld [wWickClock], a
+    ld [wWickGlow], a
+    ld a, [wX]
+    ld [wWickX], a
+    ld a, [wX + 1]
+    ld [wWickX + 1], a
+    ld a, [wY]
+    sub 40
+    ld [wWickY], a
+    ld a, [wMet]
+    and a
+    jr z, .store
+    ld a, WICK_HERE
+.store
+    ld [wWick], a
+    ret
+
+; Runs from the play loop only, so conversations are never interrupted.
+CompanionThink:
+    ldh a, [hNew]
+    bit PadSelect, a
+    jr nz, CompanionToggle
+    ld a, [wWick]
+    and a
+    ret z
+    ld a, [wWickHome]
+    and a
+    ret nz
+    ldh a, [hFrame]
+    and 15
+    ret nz
+    ld hl, wWickClock
+    ld a, [hl]
+    and a
+    jr z, .decide
+    dec [hl]
+    jp CompanionWatch
+.decide
+    ld a, [wWickTool]
+    and a
+    call nz, CompanionSettle
+    ldh a, [hFrame]
+    and 63
+    ret nz
+    ld a, [wCaption]
+    and a
+    ret nz
+    call Observe
+    ldh a, [hBank]
+    push af
+    ld a, BANK("Story")
+    call SetBank
+    call PolicyChoose
+    call ToolCheck
+    call ToolRun
+    pop af
+    jp SetBank
+
+; Select: stop now. Words leave the screen and the light goes in.
+CompanionToggle:
+    ld a, [wWick]
+    and a
+    ret z
+    ld hl, wWickHome
+    ld a, [hl]
+    xor 1
+    ld [hl], a
+    jr z, .out
+    xor a
+    ld [wWickTool], a
+    ld [wWickClock], a
+    ld [wWickGlow], a
+    call SoundHum
+    ld a, [wCaption]
+    and a
+    jr z, .hushed
+    ld a, 1
+    ld [wCaption], a
+.hushed
+    ld a, SFX_HUSH
+    jp SoundEffect
+.out
+    ld a, SFX_TWINKLE
+    jp SoundEffect
+
+Observe:
+    ld a, [wScene]
+    ld [wObsPlace], a
+    ld e, a
+    ld d, 0
+    ld a, [wPlaceSeconds]
+    ld [wObsSeconds], a
+    ld a, [wStill]
+    swap a
+    and 15
+    ld [wObsStill], a
+    ld a, [wPose]
+    ld [wObsPose], a
+    ld a, [wScene]
+    call CardsHere
+    ld [wObsFound], a
+    ld hl, wKept
+    add hl, de
+    ld a, [hl]
+    ld [wObsKept], a
+    ld hl, wLastKept
+    add hl, de
+    ld a, [hl]
+    ld [wObsLastKept], a
+    ld a, [wX + 1]
+    ld [wObsFar], a
+    ld a, [wWickWords]
+    ld [wObsWords], a
+    ld a, [wIgnored]
+    ld [wObsIgnored], a
+    ld a, [wWalks]
+    ld [wObsWalks], a
+    call NewAhead
+    ld [wObsAhead], a
+    ret
+
+; A = place. Returns A = found bits for its three cards. Keeps DE.
+CardsHere:
+    push de
+    ld e, a
+    add a
+    add e
+    ld c, a              ; first card
+    xor a
+    ld d, a
+    ld b, 3
+    ld e, 1
+.each
+    push bc
+    ld a, c
+    ld hl, wCards
+    call BitTest
+    pop bc
+    jr z, .next
+    ld a, d
+    or e
+    ld d, a
+.next
+    sla e
+    inc c
+    dec b
+    jr nz, .each
+    ld a, d
+    pop de
+    ret
+
+; The first neighbour to the east, 60 to 320 pixels off, whose card is new.
+NewAhead:
+    ld a, [wActorCount]
+    and a
+    jr z, .none
+    ld b, a
+    ld c, 0
+    ld hl, wActors
+.actor
+    push bc
+    push hl
+    call ActorShown
+    jr c, .next
+    ld a, [wX]
+    ld e, a
+    ld a, [wX + 1]
+    ld d, a
+    ld a, [hli]
+    sub e
+    ld e, a
+    ld a, [hl]
+    sbc d
+    jr c, .next
+    cp 2
+    jr nc, .next
+    and a
+    jr nz, .far
+    ld a, e
+    cp 60
+    jr c, .next
+.far
+    ld de, 7
+    add hl, de
+    ld a, [hl]           ; card this neighbour holds, $ff for none
+    cp $ff
+    jr z, .next
+    ld hl, wCards
+    call BitTest
+    jr nz, .next
+    pop hl
+    pop bc
+    ld a, c
+    ret
+.next
+    pop hl
+    ld de, ACTOR_SIZE
+    add hl, de
+    pop bc
+    inc c
+    dec b
+    jr nz, .actor
+.none
+    ld a, $ff
+    ret
+
+; Policy entry. Swap this one jump to try another policy.
+PolicyChoose:
+    jp PolicyRules
+
+; First rule that holds and would still do something.
+PolicyRules:
+    ld hl, CompanionRules
+.rule
+    ld a, [hli]
+    cp $fe
+    jr z, .nothing
+    ld b, a
+    ld a, [hli]
+    ld c, a              ; condition
+    ld a, [hli]
+    ld d, a              ; value
+    push hl
+    ld a, b
+    cp ANY
+    jr z, .here
+    ld a, [wObsPlace]
+    cp b
+    jr nz, .skip
+.here
+    call Condition
+    jr z, .skip
+    pop hl
+    push hl
+    ld a, [hli]
+    ld b, [hl]
+    cp T_SAY
+    jr nz, .fits
+    ; Lines are said once a walk, and not past the allowance.
+    ld a, [wObsWords]
+    and a
+    jr z, .skip
+    ld a, b
+    ld hl, wSaid
+    push bc
+    call BitTest
+    pop bc
+    jr nz, .skip
+    ld a, T_SAY
+.fits
+    cp T_REMEMBER
+    jr nz, .plain
+    ld a, b
+    ld hl, wFacts
+    push bc
+    call BitTest
+    pop bc
+    jr nz, .skip
+    ld a, T_REMEMBER
+.plain
+    cp T_LEAD
+    jr nz, .chosen
+    ld hl, wObsAhead
+    ld b, [hl]
+.chosen
+    pop hl
+    ret
+.skip
+    pop hl
+    inc hl
+    inc hl
+    jr .rule
+.nothing
+    xor a
+    ld b, a
+    ret
+
+; C = condition, D = value. Zero clear when it holds.
+Condition:
+    ld a, c
+    add a
+    ld c, a
+    ld b, 0
+    ld hl, Conditions
+    add hl, bc
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ld a, [wObsPlace]
+    ld c, a              ; BC = place, for the per-place lists
+    jp hl
+Conditions:
+    dw Yes, IsFirst, IsSame, IsOther, IsHurry, IsSlowed, IsSat, IsSatAgain
+    dw IsSatNew, IsTurned, IsAll, IsHabit, IsMet, IsIgnored, IsStill, IsFlag
+    dw IsMissed, IsSkipped, IsSeated, IsLeadable, IsLoner, IsWalks, IsNoted
+    dw IsArrived, IsKept
+Yes:
+    or 1
+    ret
+No:
+    xor a
+    ret
+
+AtLeast:                 ; A >= D
+    cp d
+    jr nc, Yes
+    jr No
+IsFirst:
+    ld a, [wObsWalks]
+    and a
+    jr z, Yes
+    jr No
+IsSame:
+    ld a, [wObsKept]
+    and a
+    ret z
+    ld b, a
+    ld a, [wObsLastKept]
+    cp b
+    jr z, Yes
+    jr No
+IsOther:
+    ld a, [wObsKept]
+    and a
+    ret z
+    ld b, a
+    ld a, [wObsLastKept]
+    and a
+    ret z
+    cp b
+    jr nz, Yes
+    jr No
+IsHurry:
+    ld hl, wHurried
+    add hl, bc
+    ld a, [hl]
+    jr AtLeast
+IsSlowed:
+    ld hl, wLastHurried
+    add hl, bc
+    ld a, [hl]
+    cp d
+    jr c, No
+    ld hl, wHurried
+    add hl, bc
+    ld a, [hl]
+    cp 2
+    jr c, Yes
+    jr No
+IsSat:
+    ld hl, wSat
+    add hl, bc
+    ld a, [hl]
+    jr AtLeast
+IsSatAgain:
+    ld hl, wLastSat
+    add hl, bc
+    ld a, [hl]
+    cp d
+    jr c, No
+    jr IsSat
+IsSatNew:
+    ld a, [wObsWalks]
+    and a
+    ret z
+    ld hl, wLastSat
+    add hl, bc
+    ld a, [hl]
+    and a
+    jr nz, No
+    jr IsSat
+IsTurned:
+    ld hl, wTurned
+    add hl, bc
+    ld a, [hl]
+    and a
+    ret
+IsAll:
+    ld a, [wObsFound]
+    cp 7
+    jr z, Yes
+    jr No
+IsHabit:
+    ld a, [wObsKept]
+    and a
+    ret z
+    ld hl, wTimes - 1
+    add l
+    ld l, a
+    ld a, 0
+    adc h
+    ld h, a
+    add hl, bc
+    add hl, bc
+    add hl, bc
+    ld a, [hl]
+    jp AtLeast
+IsMet:
+    ld a, [wMet]
+    cp d
+    jp z, Yes
+    jp No
+IsIgnored:
+    ld a, [wObsIgnored]
+    jp AtLeast
+IsStill:
+    ld a, [wObsStill]
+    jp AtLeast
+IsFlag:
+    ld a, d
+    jp FlagTest
+IsMissed:
+    ld a, [wObsFound]
+    and a
+    jp nz, No
+    ld a, [wObsFar]
+    cp 3
+    jp nc, Yes
+    jp No
+IsSkipped:
+    ld a, [wObsWalks]
+    and a
+    ret z
+    ld a, [wObsLastKept]
+    and a
+    jp z, Yes
+    jp No
+IsSeated:
+    ld a, [wObsPose]
+    cp POSE_SIT
+    jp z, Yes
+    jp No
+IsLeadable:
+    ld a, [wObsAhead]
+    cp $ff
+    jp z, No
+    ld a, [wObsIgnored]
+    cp 2
+    jp nc, No
+    call IsLoner
+    jp nz, No
+    jp Yes
+IsLoner:
+    ; Three more leads ignored than taken, over every walk so far.
+    ld a, [wEverFollowed]
+    add 3
+    ld b, a
+    ld a, [wEverIgnored]
+    cp b
+    jp nc, Yes
+    jp No
+IsWalks:
+    ld a, [wObsWalks]
+    jp AtLeast
+IsNoted:
+    ld a, d
+    ld hl, wFacts
+    jp BitTest
+IsArrived:
+    ld a, [wObsSeconds]
+    cp d
+    jp c, Yes
+    jp No
+IsKept:
+    ld a, [wObsKept]
+    and a
+    ret
+
+; A = tool, B = argument. Anything outside the catalogue, or out of place,
+; becomes T_FOLLOW and is counted.
+ToolCheck:
+    cp TOOL_COUNT
+    jr nc, .refuse
+    ld c, a
+    cp T_SAY
+    jr z, .say
+    cp T_LEAD
+    jr z, .lead
+    cp T_HUM
+    jr z, .seated
+    cp T_SETTLE
+    jr z, .seated
+    cp T_REMEMBER
+    ret nz
+    ld a, b
+    cp 8
+    jr nc, .refuse
+    ld a, c
+    ret
+.seated
+    ld a, [wPose]
+    cp POSE_SIT
+    jr nz, .refuse
+    ld a, c
+    ret
+.say
+    ld a, b
+    cp LINE_COUNT
+    jr nc, .refuse
+    ld a, [wWickWords]
+    and a
+    jr z, .refuse
+    ld a, c
+    ret
+.lead
+    ld a, [wActorCount]
+    dec a
+    cp b
+    jr c, .refuse
+    ld a, [wIgnored]
+    cp 2
+    jr nc, .refuse
+    ld a, c
+    ret
+.refuse
+    ld hl, wRejected
+    inc [hl]
+    xor a
+    ld b, a
+    ret
+
+ToolRun:
+    ld [wWickTool], a
+    ld c, a
+    ld a, b
+    ld [wWickArg], a
+    ld a, c
+    and a
+    ret z
+    ld d, 0
+    call Trace
+    ld a, c
+    dec a
+    jr z, .say
+    dec a
+    jr z, .lead
+    dec a
+    jr z, .hum
+    dec a
+    jr z, .glow
+    dec a
+    jr z, .settle
+    ; remember
+    ld a, [wWickArg]
+    ld hl, wFacts
+    call BitSet
+    ld a, 1
+    ld [wWickClock], a
+    ret
+.say
+    ld hl, wWickWords
+    dec [hl]
+    ld a, [wWickArg]
+    push af
+    ld hl, wSaid
+    call BitSet
+    pop af
+    ld l, a
+    ld h, 0
+    add hl, hl
+    ld de, CompanionLines
+    add hl, de
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    call CaptionShow
+    ld a, 16
+    ld [wWickClock], a
+    ld a, 60
+    ld [wWickGlow], a
+    ld a, SFX_TWINKLE
+    jp SoundEffect
+.lead
+    ld a, 30
+    ld [wWickClock], a
+    ld [wWickGlow], a
+    ret
+.hum
+    ld a, 255
+    ld [wWickClock], a
+    ld a, 1
+    jp SoundHum
+.glow
+    ld a, 120
+    ld [wWickGlow], a
+    ld a, 8
+    ld [wWickClock], a
+    ret
+.settle
+    ld a, 40
+    ld [wWickClock], a
+    ret
+
+; Watch the tool in progress. Called every quarter second.
+CompanionWatch:
+    ld a, [wWickTool]
+    cp T_LEAD
+    jr z, .lead
+    cp T_HUM
+    jr z, .rest
+    cp T_SETTLE
+    ret nz
+.rest
+    ld a, [wPose]
+    cp POSE_SIT
+    ret z
+    xor a
+    ld [wWickClock], a
+    ret
+.lead
+    ; Followed as soon as the walker stands near the neighbour.
+    ld a, [wWickArg]
+    inc a
+    ld b, a
+    ld a, [wPrompt]
+    cp b
+    ret nz
+    ld hl, wEverFollowed
+    call Bump
+    ld hl, wFollowed
+    call Bump
+    xor a
+    ld [wWickClock], a
+    ld [wWickTool], a
+    ld c, T_LEAD
+    ld d, 1
+    jp Trace
+
+; The time for a tool ran out.
+CompanionSettle:
+    cp T_HUM
+    jr nz, .notHum
+    xor a
+    call SoundHum
+.notHum
+    ld a, [wWickTool]
+    cp T_LEAD
+    jr nz, .done
+    ld hl, wEverIgnored
+    call Bump
+    ld hl, wIgnored
+    call Bump
+    ld c, T_LEAD
+    ld d, 2
+    call Trace
+.done
+    xor a
+    ld [wWickTool], a
+    ret
+
+Bump:
+    inc [hl]
+    ret nz
+    dec [hl]
+    ret
+
+; C = tool, D = outcome: 0 begun, 1 followed, 2 ignored.
+Trace:
+    push bc
+    ld a, [wTraceAt]
+    ld e, a
+    add 3
+    cp 24
+    jr c, .store
+    xor a
+.store
+    ld [wTraceAt], a
+    ld a, d
+    ld d, 0
+    ld hl, wTrace
+    add hl, de
+    ld [hl], c
+    inc hl
+    ld b, a
+    ld a, [wWickArg]
+    ld [hli], a
+    ld [hl], b
+    pop bc
+    ret
+
+; ---- the light itself -------------------------------------------------------
+
+CompanionMove:
+    ld a, [wWick]
+    and a
+    ret z
+    ld a, [wFlat]
+    and a
+    ret nz
+    ld hl, wWickGlow
+    ld a, [hl]
+    and a
+    jr z, .dim
+    dec [hl]
+.dim
+    ; Where to be: behind the shoulder, over a find, or on the shell.
+    ld a, [wX]
+    ld l, a
+    ld a, [wX + 1]
+    ld h, a
+    ld a, [wY]
+    sub 40
+    ld b, a
+    ld a, [wWickTool]
+    cp T_LEAD
+    jr z, .lead
+    cp T_SETTLE
+    jr z, .settle
+    ld de, -18
+    ld a, [wFace]
+    and a
+    jr z, .behind
+    ld de, 18
+.behind
+    add hl, de
+    jr .bob
+.settle
+    ld de, -3
+    add hl, de
+    ld a, b
+    add 17
+    ld b, a
+    jr .go
+.lead
+    ld a, [wWickArg]
+    ld c, a
+    push bc
+    ld hl, wActors
+    ld de, ACTOR_SIZE
+    inc c
+.find
+    dec c
+    jr z, .found
+    add hl, de
+    jr .find
+.found
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    pop bc
+.bob
+    ldh a, [hFrame]
+    add a
+    ld e, a
+    ld d, HIGH(SwayTables) + 1
+    ld a, [de]
+    add b
+    ld b, a
+.go
+    ; Close a sixteenth of the distance each frame.
+    ld a, [wWickX]
+    ld e, a
+    ld a, [wWickX + 1]
+    ld d, a
+    ld a, l
+    sub e
+    ld l, a
+    ld a, h
+    sbc d
+    ld h, a
+    REPT 4
+        sra h
+        rr l
+    ENDR
+    ; Round away from zero so it always arrives.
+    ld a, h
+    or l
+    jr z, .rows
+    bit 7, h
+    jr nz, .west
+    ld a, h
+    and a
+    jr nz, .cap
+    ld a, l
+    cp 3
+    jr c, .move
+.cap
+    ld hl, 3
+    jr .move
+.west
+    ld a, h
+    inc a
+    jr nz, .capWest
+    ld a, l
+    cp -3
+    jr nc, .move
+.capWest
+    ld hl, -3
+.move
+    add hl, de
+    ld a, l
+    ld [wWickX], a
+    ld a, h
+    ld [wWickX + 1], a
+.rows
+    ld hl, wWickY
+    ld a, b
+    sub [hl]
+    ret z
+    sra a
+    sra a
+    sra a
+    jr nz, .step
+    ldh a, [hFrame]
+    and 3
+    ret nz
+    ld a, b
+    cp [hl]
+    ld a, 1
+    jr nc, .step
+    ld a, -1
+.step
+    add [hl]
+    ld [hl], a
+    ret
+
+DrawWick:
+    ld a, [wWick]
+    and a
+    ret z
+    ld a, [wWickHome]
+    and a
+    ret nz
+    ld hl, wWickX
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    call ToScreen
+    ret c
+    ld a, c
+    add 4
+    ld c, a
+    ld a, [wWickY]
+    add 16
+    ld b, a
+    ld d, SPR_WICK
+    ld a, [wWickGlow]
+    and a
+    jr z, .dim
+    bit 3, a
+    jr z, .dim
+    ld d, SPR_WICK_BRIGHT
+.dim
+    ld e, 0
+    push bc
+    call PutThin
+    pop bc
+    call MirrorRow
+    ret c
+    call SwayAt
+    ld d, SPR_WICK
+    ld e, $40
+    jp PutThin

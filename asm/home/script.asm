@@ -1,0 +1,750 @@
+; The paper (a window for words) and the small script language behind every
+; conversation and discovery. Scripts live in one bank and are only data.
+
+DEF OP_END EQU 0
+DEF OP_SAY EQU 1
+DEF OP_WHO EQU 2
+DEF OP_SET EQU 3
+DEF OP_IF EQU 4
+DEF OP_IFNOT EQU 5
+DEF OP_GOTO EQU 6
+DEF OP_CARD EQU 7
+DEF OP_SFX EQU 8
+DEF OP_WAIT EQU 9
+DEF OP_ASK EQU 10
+DEF OP_FX EQU 11
+DEF OP_NATIVE EQU 12
+DEF OP_MOOD EQU 13
+DEF OP_RIPPLE EQU 14
+DEF OP_CLOSE EQU 15
+DEF OP_IFCARD EQU 16
+DEF OP_IFEVER EQU 17
+DEF OP_IFFAIL EQU 18
+DEF OP_CLEAR EQU 19
+DEF OP_IFLAST EQU 20
+
+MACRO say
+    db OP_SAY
+    REPT _NARG
+        ASSERT STRLEN(\1) <= 19, "line too long: \1"
+        db \1, 10
+        SHIFT
+    ENDR
+    db 0
+ENDM
+MACRO who ; name, voice
+    db OP_WHO, \2, \1, 0
+ENDM
+MACRO flag_on
+    db OP_SET, \1
+ENDM
+MACRO flag_off
+    db OP_CLEAR, \1
+ENDM
+MACRO if_set
+    db OP_IF, \1
+    dw \2
+ENDM
+MACRO if_not
+    db OP_IFNOT, \1
+    dw \2
+ENDM
+MACRO goto
+    db OP_GOTO
+    dw \1
+ENDM
+MACRO card
+    db OP_CARD, \1
+ENDM
+MACRO sound
+    db OP_SFX, \1
+ENDM
+MACRO pause
+    db OP_WAIT, \1
+ENDM
+MACRO ask ; A words, B words, where B goes
+    ASSERT STRLEN(\1) <= 15 && STRLEN(\2) <= 15
+    db OP_ASK
+    dw \3
+    db \1, 0, \2, 0
+ENDM
+; tile, dx, y, vx, vy, weight, life in pairs of frames, kind
+MACRO fx
+    db OP_FX, \1 + 1
+    dw \2
+    db \3, \4, \5, \6, \7, \8
+ENDM
+MACRO native
+    db OP_NATIVE
+    dw \1
+ENDM
+MACRO mood
+    db OP_MOOD, \1
+ENDM
+MACRO ripple
+    db OP_RIPPLE, \1
+ENDM
+MACRO close_paper
+    db OP_CLOSE
+ENDM
+MACRO if_card ; found on this walk
+    db OP_IFCARD, \1
+    dw \2
+ENDM
+MACRO if_ever ; already in the album
+    db OP_IFEVER, \1
+    dw \2
+ENDM
+MACRO if_fail ; the last native game was not finished
+    db OP_IFFAIL
+    dw \1
+ENDM
+MACRO if_last ; place, tune 1 to 3 kept there on the walk before
+    db OP_IFLAST, \1, \2
+    dw \3
+ENDM
+MACRO done
+    db OP_END
+ENDM
+
+SECTION "Script state", WRAM0
+wPC: dw
+wVoice: db
+wPaperGoal: db
+wPaperRow: dw
+wSpeakX: dw
+wCaption: db             ; frames left for a caption, 0 when none
+wResult: db              ; 0 when the last native game went well
+wChoice: db
+wMenuTop: db
+
+SECTION "Script code", ROM0
+; HL = script. Runs to its end while the world keeps moving.
+RunScript:
+    ld a, l
+    ld [wPC], a
+    ld a, h
+    ld [wPC + 1], a
+    ldh a, [hBank]
+    push af
+    ld a, BANK("Story")
+    call SetBank
+    ld a, 1
+    ld [wFrozen], a
+    xor a
+    ld [wPrompt], a
+    call CaptionDrop
+    call ScriptLoop
+    call PaperClose
+    xor a
+    ld [wFrozen], a
+    ld [wMood], a
+    ; The press that ended a talk must not start the next one.
+    ldh [hNew], a
+    pop af
+    jp SetBank
+
+; HL = a script to run inside another one.
+SubScript:
+    ld a, [wPC]
+    ld e, a
+    ld a, [wPC + 1]
+    ld d, a
+    push de
+    ld a, l
+    ld [wPC], a
+    ld a, h
+    ld [wPC + 1], a
+    call ScriptLoop
+    pop de
+    jp SavePC
+
+ScriptLoop:
+.step
+    call ScriptByte
+    and a
+    ret z
+    ld hl, .next
+    push hl
+    add a
+    ld e, a
+    ld d, 0
+    ld hl, ScriptOps
+    add hl, de
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    jp hl
+.next
+    jr .step
+
+ScriptByte:
+    ld hl, wPC
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ld b, [hl]
+    inc hl
+    ld a, l
+    ld [wPC], a
+    ld a, h
+    ld [wPC + 1], a
+    ld a, b
+    ret
+ScriptWord:              ; returns HL
+    call ScriptByte
+    push af
+    call ScriptByte
+    ld h, a
+    pop af
+    ld l, a
+    ret
+
+ScriptOps:
+    dw 0, OpSay, OpWho, OpSet, OpIf, OpIfNot, OpGoto, OpCard, OpSfx, OpWait
+    dw OpAsk, OpFx, OpNative, OpMood, OpRipple, PaperClose, OpIfCard, OpIfEver
+    dw OpIfFail, OpClear, OpIfLast
+
+OpSet:
+    call ScriptByte
+    jp FlagSet
+OpClear:
+    call ScriptByte
+    call FlagAt
+    ld a, b
+    cpl
+    and [hl]
+    ld [hl], a
+    ret
+OpIf:
+    call ScriptByte
+    call FlagTest
+    jr nz, OpGoto
+SkipWord:
+    call ScriptByte
+    jp ScriptByte
+OpIfNot:
+    call ScriptByte
+    call FlagTest
+    jr nz, SkipWord
+OpGoto:
+    call ScriptWord
+    ld a, l
+    ld [wPC], a
+    ld a, h
+    ld [wPC + 1], a
+    ret
+OpIfFail:
+    ld a, [wResult]
+    and a
+    jr nz, OpGoto
+    jr SkipWord
+OpIfLast:
+    call ScriptByte
+    ld e, a
+    ld d, 0
+    ld hl, wLastKept
+    add hl, de
+    ld d, [hl]
+    push de
+    call ScriptByte
+    pop de
+    cp d
+    jr z, OpGoto
+    jr SkipWord
+OpIfCard:
+    call ScriptByte
+    ld hl, wCards
+    call BitTest
+    jr nz, OpGoto
+    jr SkipWord
+OpIfEver:
+    call ScriptByte
+    ld hl, wAlbum
+    call BitTest
+    jr nz, OpGoto
+    jr SkipWord
+OpCard:
+    call ScriptByte
+    push af
+    call PaperClose
+    pop af
+    jp CardFound
+OpSfx:
+    call ScriptByte
+    jp SoundEffect
+OpWait:
+    call ScriptByte
+    ld c, a
+WaitFrames:
+    push bc
+    call WorldFrame
+    pop bc
+    dec c
+    jr nz, WaitFrames
+    ret
+OpNative:
+    call ScriptWord
+    push hl
+    call PaperClose
+    pop hl
+    jp hl
+OpMood:
+    call ScriptByte
+    ld [wMood], a
+    ret
+OpRipple:
+    call ScriptByte
+    ld [wRipple], a
+    ret
+OpFx:
+    ld hl, wTemp
+    call ScriptByte
+    ld [wTemp], a
+    xor a
+    ld [wTemp + 1], a
+    ld [wTemp + 2], a
+    ld [wTemp + 5], a
+    call ScriptWord
+    ld a, [wSpeakX]
+    add l
+    ld [wTemp + 3], a
+    ld a, [wSpeakX + 1]
+    adc h
+    ld [wTemp + 4], a
+    ld c, 6
+.byte
+    push bc
+    call ScriptByte
+    pop bc
+    ld b, a
+    ld a, c
+    add LOW(wTemp)
+    ld l, a
+    ld h, HIGH(wTemp)
+    ld [hl], b
+    inc c
+    ld a, c
+    cp 12
+    jr nz, .byte
+    jp SpawnEffect
+
+; ---- paper ----------------------------------------------------------------
+
+; A = rows including the top edge. Blank sheet, then slide it up.
+PaperOpen:
+    ld b, a
+    push bc
+    call PaperBlank
+    pop bc
+    ld a, b
+    call PaperRaise
+.rise
+    call WorldFrame
+    ld a, [wPaperY]
+    ld b, a
+    ld a, [wPaperGoal]
+    cp b
+    jr nz, .rise
+    ret
+PaperRaise:
+    add a
+    add a
+    add a
+    ld b, a
+    ld a, 144
+    sub b
+    ld [wPaperGoal], a
+    ret
+
+PaperBlank:
+    ld hl, MapPaper
+    ld bc, 20
+    ld a, TILE_RULE
+    call FillVideo
+    ld hl, MapPaper + 32
+    ld bc, 32 * 8
+    ld a, TILE_SPACE
+    jp FillVideo
+
+PaperClose:
+    ld a, [wPaperY]
+    cp 144
+    ret nc
+    ld a, 144
+    ld [wPaperGoal], a
+.fall
+    call WorldFrame
+    ld a, [wPaperY]
+    cp 144
+    jr c, .fall
+    ret
+
+; Called once a frame by the game loop and by every blocking wait.
+PaperTick:
+    ld a, [wPaperGoal]
+    ld b, a
+    ld hl, wPaperY
+    ld a, [hl]
+    cp b
+    ret z
+    jr c, .down
+    sub 4
+    jr .store
+.down
+    add 4
+.store
+    ld [hl], a
+    jp MarkShades
+
+; Write one character tile at HL.
+PokeVideo:
+    push af
+    di
+.wait
+    ldh a, [rSTAT]
+    and 2
+    jr nz, .wait
+    pop af
+    ld [hl], a
+    ei
+    ret
+
+; DE = text, HL = map. Stops on 0 or newline, leaving DE after it. A = stopper.
+PrintLine:
+    ld a, [de]
+    inc de
+    cp 32
+    ret c
+    add 96
+    call PokeVideo
+    inc hl
+    jr PrintLine
+
+OpWho:
+    call ScriptByte
+    ld [wVoice], a
+    call EnsurePaper
+    ld hl, MapPaper
+    ld bc, 20
+    ld a, TILE_RULE
+    call FillVideo
+    ld hl, wPC
+    ld a, [hli]
+    ld d, [hl]
+    ld e, a
+    ld hl, MapPaper + 1
+    call PrintLine
+    jp SavePC
+EnsurePaper:
+    ld a, [wPaperY]
+    cp 112
+    ret z
+    ld a, 4
+    jp PaperOpen
+SavePC:
+    ld a, e
+    ld [wPC], a
+    ld a, d
+    ld [wPC + 1], a
+    ret
+
+OpSay:
+    call EnsurePaper
+    ld hl, MapPaper + 32
+    ld bc, 32 * 3
+    ld a, TILE_SPACE
+    call FillVideo
+    ld hl, MapPaper + 33
+.line
+    ld a, l
+    ld [wPaperRow], a
+    ld a, h
+    ld [wPaperRow + 1], a
+.letter
+    call ScriptByte
+    and a
+    jr z, .wait
+    cp 10
+    jr z, .newline
+    push af
+    add 96
+    ld hl, wPaperRow
+    ld e, [hl]
+    inc hl
+    ld d, [hl]
+    ld h, d
+    ld l, e
+    call PokeVideo
+    ld hl, wPaperRow
+    inc [hl]
+    pop af
+    ; a soft tick on every other letter
+    cp 32
+    jr z, .quiet
+    ldh a, [hFrame]
+    and 2
+    ld a, [wVoice]
+    call nz, SoundEffect
+.quiet
+    call WorldFrame
+    ldh a, [hHeld]
+    and (1 << PadA) | (1 << PadB)
+    jr nz, .letter
+    call WorldFrame
+    jr .letter
+.newline
+    ld a, [wPaperRow]
+    and $e0
+    add 33
+    ld l, a
+    ld a, [wPaperRow + 1]
+    ld h, a
+    jr .line
+.wait
+    ; A small mark says the page is finished.
+    call WorldFrame
+    ldh a, [hFrame]
+    and 16
+    ld a, TILE_RULE
+    jr z, .mark
+    ld a, TILE_MORE
+.mark
+    ld hl, MapPaper + 18
+    call PokeVideo
+    ldh a, [hNew]
+    and (1 << PadA) | (1 << PadB)
+    jr z, .wait
+    ld a, TILE_RULE
+    ld hl, MapPaper + 18
+    call PokeVideo
+    ld a, SFX_TURN
+    jp SoundEffect
+
+; Two answers, one for each button.
+OpAsk:
+    call ScriptWord
+    push hl
+    call EnsurePaper
+    call PaperBlank
+    ld hl, wPC
+    ld a, [hli]
+    ld d, [hl]
+    ld e, a
+    ld a, "A" + 96
+    ld hl, MapPaper + 32 + 1
+    call PokeVideo
+    ld hl, MapPaper + 32 + 3
+    call PrintLine
+    ld a, "B" + 96
+    ld hl, MapPaper + 96 + 1
+    call PokeVideo
+    ld hl, MapPaper + 96 + 3
+    call PrintLine
+    call SavePC
+    call WaitChoice
+    pop hl
+    and a
+    ret z
+    ld a, l
+    ld [wPC], a
+    ld a, h
+    ld [wPC + 1], a
+    ret
+; A = 0 for the A button, 1 for B.
+WaitChoice:
+    call WorldFrame
+    ldh a, [hNew]
+    bit PadA, a
+    jr nz, .yes
+    bit PadB, a
+    jr z, WaitChoice
+    ld a, SFX_TURN
+    call SoundEffect
+    ld a, 1
+    ret
+.yes
+    ld a, SFX_TURN
+    call SoundEffect
+    xor a
+    ret
+
+; A caption does not stop the walk. HL = text with two lines, in the bank that
+; is mapped now.
+CaptionShow:
+    push hl
+    call PaperBlank
+    pop de
+    ld hl, MapPaper + 33
+    call PrintLine
+    cp 10
+    jr nz, .up
+    ld hl, MapPaper + 65
+    call PrintLine
+.up
+    ld a, 3
+    call PaperRaise
+    ld a, 200
+    ld [wCaption], a
+    ret
+CaptionTick:
+    ld hl, wCaption
+    ld a, [hl]
+    and a
+    ret z
+    dec [hl]
+    ret nz
+    ld a, 144
+    ld [wPaperGoal], a
+    ret
+CaptionDrop:
+    xor a
+    ld hl, wCaption
+    cp [hl]
+    ret z
+    ld [hl], a
+    ld a, 144
+    ld [wPaperGoal], a
+.fall
+    call WorldFrame
+    ld a, [wPaperY]
+    cp 144
+    jr c, .fall
+    ret
+
+; A paper list. DE = items ending in newlines and a final 0, B = count.
+; Returns A = item, or $ff for B.
+MenuRun:
+    ld a, b
+    ld [wMenuTop], a
+    push de
+    push bc
+    call PaperBlank
+    pop bc
+    pop de
+    ld hl, MapPaper + 32 + 3
+.item
+    push hl
+    call PrintLine
+    pop hl
+    push de
+    ld de, 32
+    add hl, de
+    pop de
+    dec b
+    jr nz, .item
+    ld a, [wMenuTop]
+    inc a
+    call PaperRaise
+.pick
+    ld a, [wChoice]
+    call MenuMark
+    ld a, TILE_CURSOR
+    call PokeVideo
+.idle
+    call WorldFrame
+    ldh a, [hNew]
+    bit PadA, a
+    jr nz, .take
+    bit PadStart, a
+    jr nz, .take
+    bit PadB, a
+    jr nz, .back
+    and (1 << PadUp) | (1 << PadDown)
+    jr z, .idle
+    ld b, a
+    ld a, [wChoice]
+    push bc
+    call MenuMark
+    ld a, TILE_SPACE
+    call PokeVideo
+    pop bc
+    ld a, [wMenuTop]
+    ld c, a
+    ld hl, wChoice
+    ld a, [hl]
+    bit PadDown, b
+    jr nz, .down
+    and a
+    jr nz, .up
+    ld a, c
+.up
+    dec a
+    jr .moved
+.down
+    inc a
+    cp c
+    jr c, .moved
+    xor a
+.moved
+    ld [hl], a
+    ld a, SFX_TICK
+    call SoundEffect
+    jr .pick
+.take
+    ld a, SFX_TURN
+    call SoundEffect
+    ld a, [wChoice]
+    ret
+.back
+    ld a, SFX_TURN
+    call SoundEffect
+    ld a, $ff
+    ret
+; A = item. Returns HL = its cursor cell.
+MenuMark:
+    swap a
+    add a
+    add LOW(MapPaper + 32 + 1)
+    ld l, a
+    ld h, HIGH(MapPaper)
+    ret nc
+    inc h
+    ret
+
+; ---- flags ------------------------------------------------------------------
+
+; A = flag. HL = byte, B = mask.
+FlagAt:
+    ld hl, wFlags
+BitAt:
+    push de
+    ld e, a
+    and 7
+    ld d, a
+    ld a, e
+    rrca
+    rrca
+    rrca
+    and $1f
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    ld a, 1
+    inc d
+.shift
+    dec d
+    jr z, .done
+    add a
+    jr .shift
+.done
+    ld b, a
+    pop de
+    ret
+FlagTest:                ; not zero when set
+    ld hl, wFlags
+BitTest:
+    call BitAt
+    ld a, [hl]
+    and b
+    ret
+FlagSet:
+    ld hl, wFlags
+BitSet:
+    call BitAt
+    ld a, [hl]
+    or b
+    ld [hl], a
+    ret
