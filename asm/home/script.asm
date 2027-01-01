@@ -117,6 +117,9 @@ wCaption: db             ; frames left for a caption, 0 when none
 wResult: db              ; 0 when the last native game went well
 wChoice: db
 wMenuTop: db
+wLater: db               ; rows still to write for a caption
+wLaterText: dw
+wLaterBank: db
 wNative: dw              ; routine running for the story, 0 when none
 
 SECTION "Script code", ROM0
@@ -597,7 +600,73 @@ CaptionShow:
     ld a, 200
     ld [wCaption], a
     ret
+; The same while the world is moving: a row a frame, so no frame is missed.
+CaptionSoon:
+    ld a, l
+    ld [wLaterText], a
+    ld a, h
+    ld [wLaterText + 1], a
+    ldh a, [hBank]
+    ld [wLaterBank], a
+    ld a, 6
+    ld [wLater], a
+    ret
+CaptionWrite:
+    ld hl, wLater
+    dec [hl]
+    ld a, [hl]
+    jr z, .raise
+    cp 5
+    jr z, .rule
+    dec a
+    jr z, .second
+    dec a
+    jr z, .first
+    ; 4 and 3 clear the two rows
+    dec a
+    ld hl, MapPaper + 64
+    jr z, .clear
+    ld hl, MapPaper + 32
+.clear
+    ld a, TILE_SPACE
+    jr .fill
+.rule
+    ld hl, MapPaper
+    ld a, TILE_RULE
+.fill
+    ld bc, 20
+    jp FillVideo
+.first
+    ld hl, MapPaper + 33
+    jr .print
+.second
+    ld hl, MapPaper + 65
+.print
+    ldh a, [hBank]
+    push af
+    ld a, [wLaterBank]
+    call SetBank
+    ld a, [wLaterText]
+    ld e, a
+    ld a, [wLaterText + 1]
+    ld d, a
+    call PrintLine
+    ld a, e
+    ld [wLaterText], a
+    ld a, d
+    ld [wLaterText + 1], a
+    pop af
+    jp SetBank
+.raise
+    ld a, 3
+    call PaperRaise
+    ld a, 200
+    ld [wCaption], a
+    ret
 CaptionTick:
+    ld a, [wLater]
+    and a
+    jr nz, CaptionWrite
     ld hl, wCaption
     ld a, [hl]
     and a
@@ -609,6 +678,7 @@ CaptionTick:
     ret
 CaptionDrop:
     xor a
+    ld [wLater], a
     ld hl, wCaption
     cp [hl]
     ret z

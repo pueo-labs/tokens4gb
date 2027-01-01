@@ -372,8 +372,8 @@ PlayTick:
     bit PadStart, a
     jp nz, PauseMenu
     call WalkerTick
-    call CompanionThink
     call CaptionTick
+    call CompanionThink
     call FindNear
     ld hl, wSecond
     inc [hl]

@@ -660,7 +660,7 @@ ToolRun:
     ld a, [hli]
     ld h, [hl]
     ld l, a
-    call CaptionShow
+    call CaptionSoon
     ld a, 16
     ld [wWickClock], a
     ld a, 60

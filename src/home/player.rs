@@ -104,7 +104,7 @@ impl Player<'_> {
     fn native(&self) -> u16 {
         self.word("wNative")
     }
-    fn in_native(&self, name: &str) -> bool {
+    pub fn in_native(&self, name: &str) -> bool {
         self.native() as usize == self.s.at(name)
     }
     fn flat(&self) -> bool {
