@@ -63,6 +63,7 @@ TitleScreen:
     ldh a, [hNew]
     and (1 << PadStart) | (1 << PadA)
     jr z, .wait
+    call ClearEffects    ; the prompt leaves at once
     ld a, SFX_TURN
     call SoundEffect
     xor a

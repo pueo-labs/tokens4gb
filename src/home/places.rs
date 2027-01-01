@@ -125,7 +125,8 @@ fn hills(c: &mut Canvas, (top, bottom): (i32, i32), high: i32, seed: i32, span: 
     }
 }
 
-/// A far line of trees repeating every 64 pixels.
+/// A far line of trees repeating every 64 pixels. Nothing is taller than
+/// `high` + 2.
 fn treeline(c: &mut Canvas, base: i32, high: i32, col: u8, seed: i32) {
     for i in 0..256 / 8 {
         let k = i % 8;
@@ -324,8 +325,9 @@ fn ferry() -> Place {
     }
     hills(&mut c, (40, 56), 14, 2, 128);
     c.rect(0, 56, 256, 8, 2);
-    treeline(&mut c, 62, 8, 3, 3);
-    c.rect(0, 62, 256, 1, 2);
+    // Inside one scroll row, or the crowns slide off the trunks.
+    treeline(&mut c, 64, 6, 3, 3);
+    c.rect(0, 60, 256, 3, 3);
     c.rect(0, 63, 256, 1, 1);
     let ground = |x: i32| {
         if x < 500 {
@@ -1019,8 +1021,8 @@ fn house() -> Place {
     }
     hills(&mut c, (40, 56), 14, 4, 128);
     c.rect(0, 56, 256, 7, 2);
-    treeline(&mut c, 62, 8, 3, 6);
-    c.rect(0, 62, 256, 1, 2);
+    treeline(&mut c, 64, 6, 3, 6);
+    c.rect(0, 60, 256, 3, 3);
     c.rect(0, 63, 256, 1, 1);
     let ground = |_: i32| 104;
     let mut m = Canvas::new(w, 48, 1);

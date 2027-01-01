@@ -295,6 +295,43 @@ fn select_stops_wick(k: &Kit) -> Outcome {
     Pass
 }
 
+/// Ten thousand frames of nonsense, mostly eastward, from three different hands.
+fn mashing_does_no_harm(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    for seed in [7u32, 90, 4321] {
+        let mut p = k.player("gambatte", None).unwrap();
+        p.begin(true);
+        let mut r = seed;
+        let end = p.c.frame + 10_000;
+        while p.c.frame < end {
+            r = r.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            // Any buttons at all, opposite directions included.
+            let any = (r >> 16) as u16 & 0x1ff;
+            let pad = if r >> 30 == 0 {
+                any
+            } else {
+                any & pad::A | pad::RIGHT
+            };
+            p.hold(pad, 1 + (r >> 26 & 15));
+        }
+        let line = p.byte("wMaxVBlank");
+        assert!(line <= 153, "hand {seed}: screen work ended on line {line}");
+        assert!(p.byte("wScene") <= 6 && p.byte("wSaveState") == 2);
+        // It is still the same game: let go, and it can be walked home.
+        let save = p.c.save();
+        drop(p);
+        let mut p = k.player("gambatte", Some(&save)).unwrap();
+        p.begin(true);
+        let x = p.word("wX");
+        p.hold(pad::LEFT, 30);
+        p.hold(pad::RIGHT, 90);
+        assert!(p.word("wX") > x, "hand {seed}: stuck");
+    }
+    Pass
+}
+
 /// Spoil the rule table in the image and see that the check holds the line.
 fn bad_rules_are_refused(k: &Kit) -> Outcome {
     let Some(core) = core_path("gambatte") else {
@@ -451,7 +488,7 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 10] = [
+const TESTS: [Test; 11] = [
     ("image_is_a_cartridge", image_is_a_cartridge),
     (
         "buttons_alone_repeat_the_walk",
@@ -459,6 +496,7 @@ const TESTS: [Test; 10] = [
     ),
     ("power_cut_keeps_the_walk", power_cut_keeps_the_walk),
     ("select_stops_wick", select_stops_wick),
+    ("mashing_does_no_harm", mashing_does_no_harm),
     ("bad_rules_are_refused", bad_rules_are_refused),
     ("a_silent_walk_is_allowed", a_silent_walk_is_allowed),
     (

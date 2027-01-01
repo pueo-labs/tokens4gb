@@ -298,7 +298,17 @@ impl Player<'_> {
                 );
                 self.hold(0, 10);
             } else {
-                self.hold(0, self.reading);
+                // Read, unless the words were the last ones or a game begins.
+                let native = self.native();
+                for _ in 0..self.reading {
+                    self.hold(0, 1);
+                    if self.byte("wFrozen") == 0 || self.native() != native || self.flat() {
+                        break;
+                    }
+                }
+                if self.byte("wFrozen") == 0 || self.native() != native {
+                    continue;
+                }
                 self.hold(pad::A, 3);
                 self.hold(0, 5);
             }

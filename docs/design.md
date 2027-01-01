@@ -19,7 +19,7 @@ Six more cards are keepsakes for how a walk went: with company, with one place s
 
 The opening letter and the first conversation teach the whole control set. The middle is free. The end is the jetty: the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
-The replay player, who reads nothing and presses A at once, needs about seven minutes for a walk that sees everything. A person who reads should need ten or more. No person has been timed yet.
+The replay player sees everything in 7 minutes 15 seconds when it presses A at once, and in 8 minutes 37 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
 
 ## Signature moment: the lake is real
 
@@ -51,7 +51,7 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 | Fixed bank | 15.3 KiB | 16 KiB |
 | Work RAM | 2.0 KiB for state, plus line tables and buffers | 8 KiB |
 | Battery RAM | two copies of 256 bytes | 8 KiB |
-| Background tiles | 135 to 160 for each place | 160 |
+| Background tiles | 135 to 159 for each place | 160 |
 | Objects | 128 tiles, 40 objects, 8 by 16 | hardware |
 | Vertical blank | object copy, one map column, three tiles, palette: ends on line 151 at worst in the replays | line 153 |
 | Frame | no missed frame while walking in the replays | 60 a second, near enough |
