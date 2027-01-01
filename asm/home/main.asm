@@ -84,6 +84,7 @@ Boot:
     ld a, 144
     ld [wPaperY], a
     ldh [hPaperY], a
+    ld [wPaperGoal], a
     ldh [rWY], a
     ld a, 7
     ldh [rWX], a

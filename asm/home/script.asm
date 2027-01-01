@@ -117,6 +117,7 @@ wCaption: db             ; frames left for a caption, 0 when none
 wResult: db              ; 0 when the last native game went well
 wChoice: db
 wMenuTop: db
+wNative: dw              ; routine running for the story, 0 when none
 
 SECTION "Script code", ROM0
 ; HL = script. Runs to its end while the world keeps moving.
@@ -132,6 +133,7 @@ RunScript:
     ld a, 1
     ld [wFrozen], a
     xor a
+    ldh [hCount], a
     ld [wPrompt], a
     call CaptionDrop
     call ScriptLoop
@@ -288,7 +290,15 @@ OpNative:
     push hl
     call PaperClose
     pop hl
-    jp hl
+    ld a, l
+    ld [wNative], a
+    ld a, h
+    ld [wNative + 1], a
+    call JumpHL
+    xor a
+    ld [wNative], a
+    ld [wNative + 1], a
+    ret
 OpMood:
     call ScriptByte
     ld [wMood], a

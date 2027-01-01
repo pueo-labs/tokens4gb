@@ -113,12 +113,12 @@ AtHouse:
     actor 460, 0, NO_TILE, 0, 0, ScriptWindow, NO_CARD
 
 PlaceNames: dw .0, .1, .2, .3, .4, .5
-.0: db "The Ferry Bridge", 10, "Lamps are coming on", 0
-.1: db "The Reeds", 10, "Mind the third plank", 0
+.0: db "The Ferry Bridge", 10, "Lamps coming on", 0
+.1: db "The Reeds", 10, "Mind the planks", 0
 .2: db "The Night Halt", 10, "Trains by request", 0
-.3: db "The Orchard", 10, "Please shut the gate", 0
+.3: db "The Orchard", 10, "Please shut gate", 0
 .4: db "Windmill Hill", 10, "All of the sky", 0
-.5: db "The Lake House", 10, "Someone left it lit", 0
+.5: db "The Lake House", 10, "Somebody is in", 0
 
 MenuFresh: db "Walk home", 10, "Postcards", 10, "Songs", 10
 MenuUnderway: db "Walk on", 10, "New walk", 10, "Postcards", 10, "Songs", 10

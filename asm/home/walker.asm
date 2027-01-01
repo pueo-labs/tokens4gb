@@ -246,12 +246,12 @@ FindNear:
     inc a
     jr nz, .next
     ld a, e
-    cp -14
+    cp -20
     jr c, .next
     jr .found
 .right
     ld a, e
-    cp 15
+    cp 21
     jr nc, .next
 .found
     pop hl

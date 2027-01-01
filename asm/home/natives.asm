@@ -203,6 +203,8 @@ FrogChoir:
     dec c
     jr nz, .compose
 .round
+    xor a
+    ld [wGamePhase], a
     ld hl, TextListen
     call CaptionShow
     ld c, 40
@@ -227,6 +229,8 @@ FrogChoir:
     call CaptionShow
     xor a
     ld [wGameAt], a
+    inc a
+    ld [wGamePhase], a
 .answer
     call WorldFrame
     ldh a, [hNew]
@@ -298,6 +302,8 @@ SignalBells:
     ld d, 3
 .bell
     push de
+    ld a, d
+    ld [wGame], a        ; bells still to come
     call Random
     and 63
     add 45
@@ -313,6 +319,8 @@ SignalBells:
     pop de
     dec d
     jr nz, .bell
+    xor a
+    ld [wGame], a
     ld c, 60
     call .listen
     jp nc, Missed
@@ -800,11 +808,13 @@ CountMeteors:
 
 HushMill:
     ld c, 250
-.wait
+.wait                    ; a new press, not the one that turned the page
     push bc
     call WorldFrame
     pop bc
-    ldh a, [hHeld]
+    ldh a, [hNew]
+    bit PadB, a
+    jp nz, Missed
     rra
     jr c, .hold
     dec c
@@ -834,12 +844,19 @@ HushMill:
     ld a, c
     cp 220
     jr nz, .still
+    call .wake
     jp Good
 .stirred
+    ld a, c
+    cp 50
+    ld c, 250
+    jr c, .wait          ; a tap is not a hush, and costs nothing
+    call .wake
+    jp Missed
+.wake
     xor a
     ld [wSailStill], a
-    call SongHere
-    jp Missed
+    jp SongHere
 
 ; ---- the song -------------------------------------------------------------------
 

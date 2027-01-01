@@ -11,7 +11,10 @@ fn main() {
     for w in a[2].split(',') {
         let (k, v) = w.split_once(':').unwrap();
         if k == "shot" { p.shot(v); println!("{v}: place {} x {} late {} vbl {} state {}", p.byte("wScene"), p.word("wX"), p.word("wLate"), p.byte("wMaxVBlank"), p.byte("wSaveState")); }
+        else if k == "dump" { dump(&p); }
         else { p.hold(v.parse().unwrap(), k.parse().unwrap()); }
     }
     println!("rate {} size {:?}", p.c.rate, p.c.size());
 }
+#[allow(dead_code)]
+fn dump(p: &Player) { for (n,a) in [("ScrA",0x100),("RowA",0x200),("ShA",0x300),("ScrB",0x400),("RowB",0x500),("ShB",0x600)] { println!("{n} {:x?}", &p.c.work()[a..a+145]); } }

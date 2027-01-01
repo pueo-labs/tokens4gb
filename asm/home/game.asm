@@ -19,6 +19,7 @@ wSkips: db
 wGame: ds 5
 wGameRound: db
 wGameAt: db
+wGamePhase: db           ; 1 when it is the player's turn
 
 SECTION "Game", ROM0
 Game:

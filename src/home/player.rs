@@ -29,6 +29,8 @@ pub struct Player<'a> {
     /// Every button state given so far, as (buttons, frames).
     pub tape: Vec<(u16, u32)>,
     pub shots: Option<std::path::PathBuf>,
+    /// Print when a frame is missed.
+    pub trace: bool,
 }
 
 impl<'a> Player<'a> {
@@ -38,6 +40,7 @@ impl<'a> Player<'a> {
             s,
             tape: vec![],
             shots: None,
+            trace: false,
         }
     }
     pub fn byte(&self, name: &str) -> u8 {
@@ -53,7 +56,12 @@ impl<'a> Player<'a> {
     }
     pub fn hold(&mut self, buttons: u16, frames: u32) {
         for _ in 0..frames {
+            let late = self.word("wLate");
             self.c.step(buttons);
+            if self.word("wLate") != late && self.trace {
+                println!("late at frame {} place {} x {} frozen {} paper {} native {:04x} fade {}",
+                    self.c.frame, self.byte("wScene"), self.word("wX"), self.byte("wFrozen"), self.byte("wPaperY"), self.word("wNative"), self.byte("wFade"));
+            }
             match self.tape.last_mut() {
                 Some(t) if t.0 == buttons => t.1 += 1,
                 _ => self.tape.push((buttons, 1)),
@@ -80,5 +88,185 @@ impl<'a> Player<'a> {
             std::fs::create_dir_all(d).unwrap();
             std::fs::write(d.join(format!("{name}.ppm")), self.c.ppm()).unwrap();
         }
+    }
+}
+
+/// What to do with each neighbour on a walk.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Choice {
+    Keep,
+    LetGo,
+}
+
+/// Work RAM name lengths used below: three positions for the dark swing, sky
+/// and so on are read, never written.
+impl Player<'_> {
+    fn native(&self) -> u16 {
+        self.word("wNative")
+    }
+    fn in_native(&self, name: &str) -> bool {
+        self.native() as usize == self.s.at(name)
+    }
+    fn flat(&self) -> bool {
+        self.byte("wFlat") == 1
+    }
+
+    /// Walk to a path position. `b` held means hurrying.
+    pub fn walk_to(&mut self, x: u16, hurry: bool) {
+        use crate::libretro::pad;
+        let place = self.byte("wScene");
+        let b = if hurry { pad::B } else { 0 };
+        for _ in 0..6000 {
+            if self.byte("wScene") != place || self.byte("wUnderway") == 0 {
+                return;
+            }
+            if self.byte("wFrozen") == 1 {
+                self.talk(Choice::Keep);
+                continue;
+            }
+            let now = self.word("wX");
+            if now.abs_diff(x) <= 1 {
+                self.hold(0, 3);
+                return;
+            }
+            self.hold(b | if now < x { pad::RIGHT } else { pad::LEFT }, 1);
+        }
+        self.shot("stuck");
+        panic!("could not walk to {x} in place {place}");
+    }
+
+    /// Leave by the east edge and wait for the next place to appear.
+    pub fn go_on(&mut self, hurry: bool) {
+        let place = self.byte("wScene");
+        self.walk_to(1020, hurry);
+        self.until(600, "the next place", |p| p.byte("wScene") == place + 1);
+        self.until(600, "the light", |p| p.byte("wFade") == 0);
+    }
+
+    /// Press A by a neighbour and see the whole thing through.
+    pub fn greet(&mut self, x: u16, choice: Choice) {
+        use crate::libretro::pad;
+        self.walk_to(x, false);
+        self.hold(pad::A, 3);
+        self.hold(0, 3);
+        assert_eq!(self.byte("wFrozen"), 1, "nobody answered at {x} in place {}", self.byte("wScene"));
+        self.talk(choice);
+    }
+
+    /// Sit by a seat until something happens there.
+    pub fn sit(&mut self, x: u16, choice: Choice) {
+        use crate::libretro::pad;
+        self.walk_to(x, false);
+        self.hold(pad::DOWN, 4);
+        for _ in 0..400 {
+            self.hold(0, 1);
+            if self.byte("wFrozen") == 1 {
+                self.talk(choice);
+                return;
+            }
+        }
+        self.shot("stuck");
+        panic!("nothing happened in the seat at {x}");
+    }
+
+    /// Play whatever the story asks for until the walker is free again.
+    pub fn talk(&mut self, choice: Choice) {
+        use crate::libretro::pad;
+        let mut seen_card = 255;
+        for _ in 0..20000 {
+            if self.byte("wFrozen") == 0 || self.byte("wOver") != 0 {
+                self.hold(0, 4);
+                return;
+            }
+            if self.in_native("SkipStones") {
+                self.hold(0, 4);
+                self.hold(pad::A, 50);
+                self.hold(0, 1);
+                while self.in_native("SkipStones") {
+                    self.hold(0, 1);
+                }
+            } else if self.in_native("FrogChoir") {
+                if self.byte("wGamePhase") == 1 {
+                    let at = self.byte("wGameAt") as usize;
+                    let note = self.bytes("wGame", 5)[at] as usize;
+                    self.hold([pad::LEFT, pad::UP, pad::RIGHT][note], 3);
+                    self.hold(0, 12);
+                } else {
+                    self.hold(0, 1);
+                }
+            } else if self.in_native("SignalBells") {
+                if self.byte("wGame") == 0 {
+                    self.hold(0, 10);
+                    self.hold(pad::A, 4);
+                }
+                self.hold(0, 1);
+            } else if self.in_native("SwingRide") {
+                let near = (self.byte("wSwingPhase").wrapping_add(6) & 127) < 6;
+                self.hold(if near { pad::A } else { 0 }, 1);
+                if near {
+                    self.hold(0, 12);
+                }
+            } else if self.in_native("StarSearch") {
+                if self.flat() && self.byte("wFade") == 0 {
+                    let (tx, ty) = super::cards::TARGETS[self.byte("wWalks") as usize & 3];
+                    let dx = (tx - 80 - self.byte("wRates") as i32) as i8;
+                    let dy = (ty - 64 - self.byte("wFlatRow") as i32) as i8;
+                    let mut b = 0;
+                    if dx.unsigned_abs() > 1 {
+                        b |= if dx > 0 { pad::RIGHT } else { pad::LEFT };
+                    }
+                    if dy.unsigned_abs() > 1 {
+                        b |= if dy > 0 { pad::DOWN } else { pad::UP };
+                    }
+                    self.hold(b, 1);
+                } else {
+                    self.hold(0, 1);
+                }
+            } else if self.in_native("CountMeteors") {
+                // The list of numbers is up when the paper is.
+                if self.byte("wPaperY") == 104 {
+                    for _ in 0..self.byte("wGame") {
+                        self.tap(pad::DOWN);
+                    }
+                    self.tap(pad::A);
+                }
+                self.hold(0, 1);
+            } else if self.in_native("HushMill") {
+                self.hold(0, 4);
+                while self.in_native("HushMill") {
+                    self.hold(pad::A, 1);
+                }
+            } else if self.in_native("Finale") || self.in_native("WickJoins") || self.in_native("TrainStart") {
+                self.hold(0, 1);
+            } else if self.flat() && self.byte("wFade") == 0 && self.native() == 0 {
+                let card = self.byte("wCardNow");
+                self.hold(0, if card == seen_card { 20 } else { 60 });
+                seen_card = card;
+                self.hold(if choice == Choice::Keep { pad::A } else { pad::B }, 4);
+                self.hold(0, 10);
+            } else {
+                self.hold(pad::A, 3);
+                self.hold(0, 5);
+            }
+        }
+        self.shot("stuck");
+        panic!("the talk never ended, native {:04x} place {}", self.native(), self.byte("wScene"));
+    }
+
+    /// From a cold start to the first place. `fresh` starts a new walk even if
+    /// one is saved.
+    pub fn begin(&mut self, fresh: bool) {
+        use crate::libretro::pad;
+        self.until(900, "the title", |p| p.byte("wScene") == 6 && p.byte("wFade") == 0);
+        self.hold(0, 30);
+        self.hold(pad::START, 4);
+        self.hold(0, 40);
+        if self.byte("wUnderway") == 1 && fresh {
+            self.tap(pad::DOWN);
+        }
+        self.hold(pad::A, 4);
+        self.hold(0, 10);
+        self.talk(Choice::Keep);
+        self.until(900, "the walk", |p| p.byte("wScene") < 6 && p.byte("wFade") == 0);
     }
 }
