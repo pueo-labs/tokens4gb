@@ -313,6 +313,11 @@ ClearWorld:
     ld [wTrainOn], a
     ld [wHideWalker], a
     ld [wPrompt], a
+    ld [wDusk], a
+    ld [wSailOn], a
+    ld [wSailStep], a
+    ld [wSailPage], a
+    ld [wCopyTiles], a
     ld hl, wFx
     ld b, FX_COUNT * FX_SIZE
 .effects

@@ -6,6 +6,9 @@ wSwingLevel: db
 wSwingPhase: db
 wSwingOff: db            ; signed sideways reach this frame
 wAwards: db
+wRopeFlip: db
+wRopeThird: db           ; pixels each piece leans
+wRopePiece: db
 
 SECTION "Natives", ROM0
 Good:
@@ -506,17 +509,6 @@ DrawSwing:
     ld a, l
 .still
     ld [wSwingOff], a
-    ; upper ropes, lower ropes, seat, rider
-    sra a
-    sra a
-    ld b, 70 + 16
-    call .ropes
-    ld a, [wSwingOff]
-    sra a
-    ld b, a
-    sra a
-    add b
-    ld b, 84 + 16
     call .ropes
     ld a, [wSwingOff]
     call .lift
@@ -560,22 +552,91 @@ DrawSwing:
     call ToScreen
     ld a, c
     ret
+; Two ropes of three pieces, each a third of the reach and leaning by as much.
 .ropes
-    push bc
-    call .at
-    pop bc
-    ret c
-    sub 3
-    ld c, a
-    ld d, SPR_ROPE
+    ld a, [wSwingOff]
     ld e, 0
+    bit 7, a
+    jr z, .outward
+    cpl
+    inc a
+    ld e, $20
+.outward
+    ld d, a
+    ld a, e
+    ld [wRopeFlip], a
+    ld a, d
+    inc a
+    ld b, -1
+.third
+    inc b
+    sub 3
+    jr nc, .third
+    ld a, b
+    ld [wRopeThird], a
+    ld a, 1              ; the piece above is lost in the leaves
+    ld [wRopePiece], a
+.piece
+    ; column of the piece's upper end
+    ld b, a
+    ld a, [wRopeThird]
+    ld c, a
+    xor a
+    inc b
+    jr .step
+.add
+    add c
+.step
+    dec b
+    jr nz, .add
+    ld b, a
+    ld a, [wRopeFlip]
+    and a
+    ld a, b
+    jr z, .signed
+    cpl
+    inc a
+    sub 7                ; a turned piece hangs from its other edge
+.signed
+    call .at
+    jr c, .nextPiece
+    ld c, a
+    ; row: the pivot is up among the leaves
     push bc
+    ld a, [wSwingOff]
+    call .lift
+    ld a, c
+    pop bc
+    ld b, a
+    ld a, [wRopePiece]
+    swap a
+    add 50 + 16
+    sub b
+    ld b, a
+    ld a, [wRopeThird]
+    inc a
+    srl a
+    add a
+    add SPR_ROPE
+    ld d, a
+    ld a, [wRopeFlip]
+    ld e, a
+    push bc
+    push de
     call PutThin
+    pop de
     pop bc
     ld a, c
     add 14
     ld c, a
-    jp PutThin
+    call PutThin
+.nextPiece
+    ld hl, wRopePiece
+    inc [hl]
+    ld a, [hl]
+    cp 3
+    jr nz, .piece
+    ret
 ; A = reach. Returns C = how far the seat rises.
 .lift
     bit 7, a
@@ -888,6 +949,7 @@ Finale:
     call SoundSeat
     call SoundHum
     ld [wGame], a        ; places heard
+    ld [wGame + 1], a    ; lanterns risen
     ld a, T_SETTLE
     ld [wWickTool], a
     ld c, 90
@@ -898,6 +960,11 @@ Finale:
     pop bc
     dec c
     jr nz, .hush
+    ; The evening goes one shade deeper, so that lanterns are the light.
+    ld a, 1
+    call Dusk
+    ld c, 40
+    call WaitFrames
     ld hl, wKept
     call TuneBuild
     ld a, SONG_HOME
@@ -950,6 +1017,7 @@ Finale:
 .all
     ld a, 1
     ld [wMood], a
+    call LanternsRise
     ld a, [wTicks + 1]
     cp HIGH(2496)
     jr c, .glow
@@ -968,10 +1036,11 @@ Finale:
     and a
     jr nz, .play
     call FallingStar
-    jr .play
+    jp .play
 .end
     xor a
     ld [wMood], a
+    call Dusk
     ld a, SONG_SILENCE
     call SoundPlay
     ld a, SONG_HOUSE
@@ -992,6 +1061,70 @@ Finale:
     sub l
     ld a, [wTicks + 1]
     sbc h
+    ret
+
+; A = 1 for a world one shade darker. Objects and paper keep their own light.
+Dusk:
+    ld [wDusk], a
+    jp MarkShades
+
+; In the second verse one lantern lifts off the water every bar.
+LanternsRise:
+    ld a, [wGame + 1]    ; lanterns already up
+    cp 6
+    ret nc
+    ld e, a
+    inc a
+    add a                ; bar * 96 ticks = bar * 3 << 5
+    add a
+    add a
+    ld l, a
+    ld h, 0
+    ld b, h
+    ld c, l
+    add hl, hl
+    add hl, bc
+    add hl, hl
+    add hl, hl
+    ld bc, 1152 - 96
+    add hl, bc
+    ld a, [wTicks]
+    sub l
+    ld a, [wTicks + 1]
+    sbc h
+    ret c
+    ld a, e
+    inc a
+    ld [wGame + 1], a
+    ; effects fill from the first slot, so lantern e is the e-th float
+    ld hl, wFx
+    ld c, FX_COUNT
+.find
+    ld a, [hl]
+    cp SPR_FLOAT + 1
+    jr nz, .next
+    ld a, e
+    and a
+    jr z, .lift
+    dec e
+.next
+    ld a, l
+    add FX_SIZE
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    dec c
+    jr nz, .find
+    ret
+.lift
+    ld a, l
+    add 8
+    ld l, a
+    jr nc, .same
+    inc h
+.same
+    ld [hl], -1
     ret
 
 ; A = screen column. A paper lantern on the far water.

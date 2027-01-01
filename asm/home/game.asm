@@ -1081,8 +1081,11 @@ AlbumCount:
     jr nz, .copy
     ld de, wText
     ld hl, MapBack + 32 * 16 + 1
+    call PrintLine
+    ld de, AskAlbum
+    ld hl, MapBack + 32 * 16 + 13
     jp PrintLine
-.tail: db " of 24   B Back", 0
+.tail: db " of 24 ", 0
 
 ; A = 0 to 255 as digits at HL.
 PutNumber:

@@ -243,14 +243,38 @@ fn earth(m: &mut Canvas, x: i32, y: i32, top: i32, bottom: i32) {
     }
 }
 
-fn grass_front(c: &mut Canvas, seed: i32) {
-    c.rect(0, 120, 256, 24, 3);
+/// The bank nearest the eye: pale ground, then blades in front of it that lean
+/// with the wind. It repeats every 32 pixels to stay inside the tile budget.
+fn grass_front(c: &mut Canvas, seed: i32, wind: i32, flowers: bool) {
     for x in 0..256 {
-        let k = x % 32;
-        let h = 3 + (noise(k / 2, 3, seed) % 11) as i32;
-        c.line((x, 122), (x + (noise(k, 4, seed) % 3) as i32 - 1, 122 - h), 3);
-        if noise(k, 5, seed).is_multiple_of(7) {
-            c.line((x, 138), (x, 130 - (k % 5)), 2);
+        for y in 112..144 {
+            // Soil under the path lightens into the grass beyond it.
+            let t = if y < 120 { 12 - (y - 112) * 2 } else { 0 };
+            c.dith(x, y, 2, 3, t);
+        }
+    }
+    for i in 0..256 / 2 {
+        let k = i % 16;
+        let x = i * 2;
+        let h = 7 + (noise(k, 3, seed) % if seed == 4 { 11 } else { 15 }) as i32;
+        let lean = wind + (noise(k, 4, seed) % 3) as i32 - 1;
+        let bend = h / 2;
+        c.line((x, 143), (x, 143 - bend), 3);
+        c.line((x + 1, 143), (x, 143 - bend), 3);
+        c.line((x, 143 - bend), (x + lean, 143 - h), 3);
+        if h > 19 {
+            // A seed head on the tallest.
+            c.rect(x + lean, 140 - h, 2, 4, 3);
+        }
+    }
+    c.rect(0, 139, 256, 5, 3);
+    if flowers {
+        for x in (10..256).step_by(32) {
+            c.line((x, 143), (x, 125), 3);
+            for (u, v) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                c.set(x + u, 123 + v, 0);
+            }
+            c.set(x, 123, 3);
         }
     }
 }
@@ -476,7 +500,7 @@ fn halt() -> Place {
     c.rect(0, 48, 256, 24, 2);
     treeline(&mut c, 70, 10, 3, 14);
     c.rect(0, 66, 256, 6, 3);
-    grass_front(&mut c, 4);
+    grass_front(&mut c, 4, 0, false);
     let ground = |x: i32| {
         if x < 400 {
             slope(x, 136, 168, 104, 96)
@@ -661,7 +685,7 @@ fn orchard() -> Place {
         c.oval(x, 49, 11, 7, 3);
     }
     c.rect(0, 61, 256, 3, 3);
-    grass_front(&mut c, 9);
+    grass_front(&mut c, 9, 1, true);
     let ground = |_x: i32| 104;
     let mut m = Canvas::new(w, 48, 1);
     for x in 0..w {
@@ -771,7 +795,7 @@ fn hill() -> Place {
     c.poly(&[(150, 65), (154, 33), (159, 33), (157, 65)], 2);
     c.poly(&[(150, 31), (160, 22), (170, 31)], 3);
     c.rect(163, 50, 4, 6, 0);
-    grass_front(&mut c, 13);
+    grass_front(&mut c, 13, 4, false);
     let ground = |x: i32| {
         if x < 560 {
             slope(x, 96, 416, 108, 92)

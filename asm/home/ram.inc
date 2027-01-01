@@ -56,6 +56,7 @@ wSailPage: db
 wSailStill: db
 wFade: db                ; 0 clear to 3 black
 wDirtyShade: db
+wDusk: db                ; extra steps of dark for the scenery alone
 wDirtyRow: db
 wFlat: db                ; constant palette screens
 wFlatShade: db

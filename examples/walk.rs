@@ -6,9 +6,10 @@ fn main() {
     let s = Symbols::load(Path::new("target/home/home.sym")).unwrap();
     let c = Console::start(&core_path(&a[1]).unwrap(), &rom, None).unwrap();
     let mut p = Player::new(c, &s);
-    p.shots = Some("target/home/shots".into());
+    p.shots = Some(std::env::var("SHOTS").unwrap_or("target/home/shots".into()).into());
     let say = |p: &Player, t: &str| println!("{t}: frame {} x {} late {} vbl {} kept {:?} cards {:?}", p.c.frame, p.word("wX"), p.word("wLate"), p.byte("wMaxVBlank"), p.bytes("wKept", 6), p.bytes("wCards", 3));
     p.trace = true;
+    p.every = a.get(2).map_or(0, |v| v.parse().unwrap());
     p.begin(true); say(&p, "ferry");
     p.greet(140, Keep); p.greet(304, LetGo); say(&p, "stones"); p.shot("w1");
     p.greet(440, Keep); p.shot("w2"); p.sit(648, LetGo); say(&p, "moon"); p.go_on(false); p.hold(0,40);

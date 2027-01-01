@@ -31,6 +31,8 @@ pub struct Player<'a> {
     pub shots: Option<std::path::PathBuf>,
     /// Print when a frame is missed.
     pub trace: bool,
+    /// Picture every so many frames, 0 for none.
+    pub every: u64,
 }
 
 impl<'a> Player<'a> {
@@ -41,6 +43,7 @@ impl<'a> Player<'a> {
             tape: vec![],
             shots: None,
             trace: false,
+            every: 0,
         }
     }
     pub fn byte(&self, name: &str) -> u8 {
@@ -61,6 +64,9 @@ impl<'a> Player<'a> {
             if self.word("wLate") != late && self.trace {
                 println!("late at frame {} place {} x {} frozen {} paper {} native {:04x} fade {}",
                     self.c.frame, self.byte("wScene"), self.word("wX"), self.byte("wFrozen"), self.byte("wPaperY"), self.word("wNative"), self.byte("wFade"));
+            }
+            if self.every > 0 && self.c.frame.is_multiple_of(self.every) {
+                self.shot(&format!("t{:05}", self.c.frame));
             }
             match self.tape.last_mut() {
                 Some(t) if t.0 == buttons => t.1 += 1,

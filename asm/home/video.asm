@@ -457,7 +457,14 @@ BuildShades:
     add 2
     ld b, a
     ld c, 0
+    ld a, [wDusk]
+    ld h, a
     ld a, [wFade]
+    add h
+    cp 4
+    jr c, .depth
+    ld a, 3
+.depth
     add HIGH(FadeTables)
     ld h, a
     ld a, [wFlat]
@@ -494,6 +501,9 @@ BuildShades:
     jr c, .same
 .paper
     ; The paper keeps its own contrast at any hour.
+    ld a, [wFade]
+    add HIGH(FadeTables)
+    ld h, a
     ld a, [wPaperY]
     cp 144
     jr nc, .ends

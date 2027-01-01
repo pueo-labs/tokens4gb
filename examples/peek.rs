@@ -7,7 +7,7 @@ fn main() {
     let s = Symbols::load(Path::new("target/home/home.sym")).unwrap();
     let c = Console::start(&core_path(&a[1]).unwrap(), &rom, None).unwrap();
     let mut p = Player::new(c, &s);
-    p.shots = Some("target/home/shots".into());
+    p.shots = Some(std::env::var("SHOTS").unwrap_or("target/home/shots".into()).into());
     for w in a[2].split(',') {
         let (k, v) = w.split_once(':').unwrap();
         if k == "shot" { p.shot(v); println!("{v}: place {} x {} late {} vbl {} state {}", p.byte("wScene"), p.word("wX"), p.word("wLate"), p.byte("wMaxVBlank"), p.byte("wSaveState")); }
