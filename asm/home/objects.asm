@@ -465,6 +465,15 @@ EffectMove:
     adc c
     ld [hl], a
     ld b, a
+    ; gone over the top
+    sub 200
+    cp 40
+    jr nc, .inSight
+    ld de, -6
+    add hl, de
+    ld [hl], 0
+    ret
+.inSight
     ; skimming stones
     ld de, 5
     add hl, de

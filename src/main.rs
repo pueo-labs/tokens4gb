@@ -76,6 +76,8 @@ fn report(mut reader: impl Read) -> Result<String, String> {
     let layout = inspect(&rom)?;
     let boot = if rom[0x104..0x134] == [0; 48] {
         "blank logo field, stock DMG boot unsupported"
+    } else if rom::home::build::boot_check(&rom).is_ok() {
+        "logo and header sum are what a DMG boot ROM compares"
     } else {
         "logo and boot compatibility unchecked"
     };

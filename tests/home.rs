@@ -13,6 +13,7 @@ use rom::{
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
+    process::Command,
 };
 
 enum Outcome {
@@ -69,7 +70,10 @@ fn newest(save: &[u8], size: usize) -> Option<&[u8]> {
 fn steady(p: &Player) {
     assert_eq!(p.word("wLate"), 0, "walking missed a frame");
     let line = p.byte("wMaxVBlank");
-    assert!((144..=153).contains(&line), "screen work ended on line {line}");
+    assert!(
+        (144..=153).contains(&line),
+        "screen work ended on line {line}"
+    );
 }
 
 // ---- the image ------------------------------------------------------------
@@ -89,12 +93,29 @@ fn image_is_a_cartridge(k: &Kit) -> Outcome {
         assert_eq!(sum(r), u16::from_be_bytes([r[0x14e], r[0x14f]]));
     }
     boot_check(cart).unwrap();
+    let inspect = |rom: &[u8]| {
+        let at = std::env::temp_dir().join(format!("walkhome-{}.gb", std::process::id()));
+        std::fs::write(&at, rom).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_rom"))
+            .arg("inspect")
+            .arg(&at)
+            .output()
+            .unwrap();
+        std::fs::remove_file(&at).unwrap();
+        assert!(o.status.success());
+        String::from_utf8(o.stdout).unwrap()
+    };
+    assert!(inspect(cart).contains("what a DMG boot ROM compares"));
+    assert!(inspect(plain).contains("stock DMG boot unsupported"));
     // Apart from the boot bytes and sums, both builds are the same game.
     for (i, (a, b)) in plain.iter().zip(cart).enumerate() {
         assert!(a == b || (0x104..0x134).contains(&i) || (0x14e..0x150).contains(&i));
     }
     // Known bad: each of these would stop a console at power on.
-    assert!(boot_check(plain).is_err(), "the plain build has no boot bytes");
+    assert!(
+        boot_check(plain).is_err(),
+        "the plain build has no boot bytes"
+    );
     for at in [0x104, 0x120, 0x133, 0x134, 0x147, 0x14d] {
         let mut bad = cart.clone();
         bad[at] ^= 1;
@@ -114,7 +135,11 @@ fn whole_walk(k: &Kit, core: &str) -> Outcome {
     p.walk_home(&FULL);
     steady(&p);
     assert_eq!(p.bytes("wKept", 6), FULL.tunes, "the tunes kept on the way");
-    assert_eq!(p.bytes("wCards", 3)[..2], [255, 255], "every card in six places");
+    assert_eq!(
+        p.bytes("wCards", 3)[..2],
+        [255, 255],
+        "every card in six places"
+    );
     assert_eq!(p.byte("wWalks"), 1);
     assert_eq!(p.byte("wSaveState"), 2, "the save was read back");
     let size = k.sym.at("wKeepEnd") - k.sym.at("wKeep");
@@ -155,7 +180,12 @@ fn buttons_alone_repeat_the_walk(k: &Kit) -> Outcome {
         for &(b, n) in tape {
             q.hold(b, n);
         }
-        (q.byte("wScene"), q.word("wX"), q.bytes("wCards", 3), q.c.save()[..512].to_vec())
+        (
+            q.byte("wScene"),
+            q.word("wX"),
+            q.bytes("wCards", 3),
+            q.c.save()[..512].to_vec(),
+        )
     };
     assert_eq!(run(&tape), (1, x, cards, save[..512].to_vec()));
     // Known bad: the same tape with one button never pressed goes elsewhere.
@@ -218,9 +248,17 @@ fn power_cut_keeps_the_walk(k: &Kit) -> Outcome {
         p.begin(false);
         (p.byte("wScene"), p.byte("wKept"), p.byte("wSaveState"))
     };
-    assert_eq!(resume(&save), (1, 1, 2), "walk on from the reeds with the tune");
+    assert_eq!(
+        resume(&save),
+        (1, 1, 2),
+        "walk on from the reeds with the tune"
+    );
     // One copy torn: the other one carries the walk, one save older.
-    let newer = if newest(&save, size).unwrap().as_ptr() == save.as_ptr() { 0 } else { 256 };
+    let newer = if newest(&save, size).unwrap().as_ptr() == save.as_ptr() {
+        0
+    } else {
+        256
+    };
     let mut torn = save.clone();
     torn[newer + 20] ^= 0x10;
     assert_eq!(resume(&torn).1, 1, "the older copy has the tune too");
@@ -284,7 +322,10 @@ fn bad_rules_are_refused(k: &Kit) -> Outcome {
     };
     for call in [[9, 0], [255, 255], [1, 99], [6, 8], [3, 0]] {
         let (refused, acted) = play(Some(call));
-        assert!(refused > 3, "call {call:?} was refused only {refused} times");
+        assert!(
+            refused > 3,
+            "call {call:?} was refused only {refused} times"
+        );
         assert!(!acted, "call {call:?} did something");
     }
     // Known good: the real rules do act in the same minute.
@@ -308,7 +349,11 @@ fn a_silent_walk_is_allowed(k: &Kit) -> Outcome {
     p.hold(0, 4);
     p.hold(pad::A, 1);
     p.hold(0, 200);
-    assert_eq!(p.bytes("wCards", 1), [0], "a flicked stone must not earn a card");
+    assert_eq!(
+        p.bytes("wCards", 1),
+        [0],
+        "a flicked stone must not earn a card"
+    );
     p.talk(Choice::LetGo);
     p.hurry_home();
     assert_eq!(p.bytes("wKept", 6), [0; 6]);
@@ -327,9 +372,13 @@ struct Heard {
 
 /// Loudness, peak and the number of different notes that lead at some moment.
 fn listen(rate: f64, audio: &[i16]) -> Heard {
-    let mono: Vec<f64> = audio.chunks_exact(2).map(|s| (s[0] as f64 + s[1] as f64) / 2.0).collect();
+    let mono: Vec<f64> = audio
+        .chunks_exact(2)
+        .map(|s| (s[0] as f64 + s[1] as f64) / 2.0)
+        .collect();
     let mean = mono.iter().sum::<f64>() / mono.len().max(1) as f64;
-    let loud = (mono.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / mono.len().max(1) as f64).sqrt();
+    let loud =
+        (mono.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / mono.len().max(1) as f64).sqrt();
     let n = (rate / 10.0) as usize;
     let mut seen = std::collections::BTreeSet::new();
     for w in mono.chunks_exact(n) {
@@ -342,7 +391,10 @@ fn listen(rate: f64, audio: &[i16]) -> Heard {
             }
             (a * a + b * b - c * a * b).sqrt() / n as f64
         };
-        let best = (55..91).map(|m| (level(m), m)).max_by(|x, y| x.0.total_cmp(&y.0)).unwrap();
+        let best = (55..91)
+            .map(|m| (level(m), m))
+            .max_by(|x, y| x.0.total_cmp(&y.0))
+            .unwrap();
         if best.0 > 20.0 {
             seen.insert(best.1);
         }
@@ -368,8 +420,14 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
         p.hold(0, 480);
         let a = p.c.take_audio();
         let h = listen(rate, &a);
-        println!("    place {place}: level {:.0}, peak {}, {} notes", h.loud, h.peak, h.pitches);
-        assert!(h.loud > 200.0 && h.pitches >= 4, "place {place} is too quiet or too plain");
+        println!(
+            "    place {place}: level {:.0}, peak {}, {} notes",
+            h.loud, h.peak, h.pitches
+        );
+        assert!(
+            h.loud > 200.0 && h.pitches >= 4,
+            "place {place} is too quiet or too plain"
+        );
         assert!(h.peak < 32700, "place {place} clips");
         songs.push(p.byte("wSong"));
         if place < 5 {
@@ -382,7 +440,9 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
     let silence = listen(rate, &vec![0; rate as usize * 4]);
     assert!(silence.loud < 1.0 && silence.pitches == 0);
     let tone: Vec<i16> = (0..rate as usize * 2)
-        .flat_map(|i| [((i as f64 * 440.0 * std::f64::consts::TAU / rate).sin() * 4000.0) as i16; 2])
+        .flat_map(|i| {
+            [((i as f64 * 440.0 * std::f64::consts::TAU / rate).sin() * 4000.0) as i16; 2]
+        })
         .collect();
     assert_eq!(listen(rate, &tone).pitches, 1);
     Pass
@@ -391,12 +451,18 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
 type Test = (&'static str, fn(&Kit) -> Outcome);
 const TESTS: [Test; 10] = [
     ("image_is_a_cartridge", image_is_a_cartridge),
-    ("buttons_alone_repeat_the_walk", buttons_alone_repeat_the_walk),
+    (
+        "buttons_alone_repeat_the_walk",
+        buttons_alone_repeat_the_walk,
+    ),
     ("power_cut_keeps_the_walk", power_cut_keeps_the_walk),
     ("select_stops_wick", select_stops_wick),
     ("bad_rules_are_refused", bad_rules_are_refused),
     ("a_silent_walk_is_allowed", a_silent_walk_is_allowed),
-    ("every_place_has_its_own_music", every_place_has_its_own_music),
+    (
+        "every_place_has_its_own_music",
+        every_place_has_its_own_music,
+    ),
     ("wick_remembers_the_last_walk", wick_remembers_the_last_walk),
     ("whole_walk_gambatte", whole_walk_gambatte),
     ("whole_walk_sameboy", whole_walk_sameboy),
@@ -414,7 +480,9 @@ fn main() {
         None
     } else {
         let at = |d: &str, boot| {
-            let dir = Path::new("target").join(d).join(std::process::id().to_string());
+            let dir = Path::new("target")
+                .join(d)
+                .join(std::process::id().to_string());
             let b = build(Path::new("."), &dir, boot).expect("the game assembles");
             let s = Symbols::load(&dir.join("home.sym")).unwrap();
             std::fs::remove_dir_all(&dir).unwrap();

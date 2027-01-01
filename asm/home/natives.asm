@@ -1040,7 +1040,7 @@ Finale:
 .end
     xor a
     ld [wMood], a
-    call Dusk
+    call ClearEffects
     ld a, SONG_SILENCE
     call SoundPlay
     ld a, SONG_HOUSE

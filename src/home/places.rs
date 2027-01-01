@@ -183,7 +183,15 @@ fn reeds(m: &mut Canvas, x: i32, foot: i32, high: i32, kind: i32, col: u8) {
 fn round_tree(m: &mut Canvas, x: i32, foot: i32, fruit: bool) {
     m.rect(x + 20, foot - 18, 7, 18, 3);
     m.rect(x + 22, foot - 18, 2, 18, 2);
-    m.poly(&[(x + 16, foot), (x + 20, foot - 6), (x + 27, foot - 6), (x + 31, foot)], 3);
+    m.poly(
+        &[
+            (x + 16, foot),
+            (x + 20, foot - 6),
+            (x + 27, foot - 6),
+            (x + 31, foot),
+        ],
+        3,
+    );
     for (dx, dy, r) in [(12, 26, 9), (24, 33, 11), (36, 26, 9), (24, 24, 11)] {
         m.disc(x + dx, foot - dy, r + 1, 3);
     }
@@ -233,7 +241,13 @@ fn earth(m: &mut Canvas, x: i32, y: i32, top: i32, bottom: i32) {
     m.set(x, s, 3);
     for j in s + 1..bottom - top {
         let d = j - s;
-        m.dith(x, j, if d < 4 { 0 } else { 2 }, if d < 4 { 1 } else { 3 }, (d * 3).min(14));
+        m.dith(
+            x,
+            j,
+            if d < 4 { 0 } else { 2 },
+            if d < 4 { 1 } else { 3 },
+            (d * 3).min(14),
+        );
     }
     if noise(x & 15, 0, 21).is_multiple_of(5) {
         m.set(x, s - 1, 3);
@@ -271,7 +285,20 @@ fn grass_front(c: &mut Canvas, seed: i32, wind: i32, flowers: bool) {
     if flowers {
         for x in (10..256).step_by(32) {
             c.line((x, 143), (x, 125), 3);
-            for (u, v) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+            for (u, v) in [
+                (-2, 0),
+                (2, 0),
+                (0, -2),
+                (0, 2),
+                (-1, 0),
+                (1, 0),
+                (0, -1),
+                (0, 1),
+                (-1, -1),
+                (1, 1),
+                (-1, 1),
+                (1, -1),
+            ] {
                 c.set(x + u, 123 + v, 0);
             }
             c.set(x, 123, 3);
@@ -286,7 +313,13 @@ fn ferry() -> Place {
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
     moon(&mut c, 118, 20, 10);
-    for (x, y, b) in [(20, 8, true), (52, 22, false), (84, 6, false), (146, 30, false), (32, 31, false)] {
+    for (x, y, b) in [
+        (20, 8, true),
+        (52, 22, false),
+        (84, 6, false),
+        (146, 30, false),
+        (32, 31, false),
+    ] {
         star(&mut c, x, y, b);
     }
     hills(&mut c, (40, 56), 14, 2, 128);
@@ -362,8 +395,14 @@ fn ferry() -> Place {
     m.rect(453, g - 29, 3, 29, 3);
     m.rect(421, g - 30, 38, 3, 3);
     m.rect(439, g - 27, 2, 3, 3);
-    m.poly(&[(437, g - 25), (443, g - 25), (446, g - 14), (434, g - 14)], 3);
-    m.poly(&[(438, g - 23), (441, g - 23), (441, g - 15), (437, g - 15)], 0);
+    m.poly(
+        &[(437, g - 25), (443, g - 25), (446, g - 14), (434, g - 14)],
+        3,
+    );
+    m.poly(
+        &[(438, g - 23), (441, g - 23), (441, g - 15), (437, g - 15)],
+        0,
+    );
     m.rect(432, g - 14, 16, 2, 3);
     m.rect(439, g - 12, 2, 2, 3);
     bench(&mut m, 632, ground(648) - top);
@@ -372,7 +411,14 @@ fn ferry() -> Place {
         earth(&mut m, x, 104, top, 112);
     }
     for i in 0..12 {
-        reeds(&mut m, 920 + i * 8, 40, 22, i % 4, if i % 2 == 0 { 2 } else { 3 });
+        reeds(
+            &mut m,
+            920 + i * 8,
+            40,
+            22,
+            i % 4,
+            if i % 2 == 0 { 2 } else { 3 },
+        );
     }
     Place {
         name: "THE FERRY BRIDGE",
@@ -384,9 +430,21 @@ fn ferry() -> Place {
         main: m,
         ground: ground_from(w, ground),
         hours: vec![
-            hour(&[(0, 1.6), (30, 1.0), (54, 0.2), (64, 0.1), (112, 0.5)], &[(0, 1.5), (64, 1.8), (112, 2.0)], true),
-            hour(&[(0, 2.0), (30, 1.4), (54, 0.6), (64, 0.4), (112, 0.7)], &[(0, 2.0), (112, 2.0)], true),
-            hour(&[(0, 2.3), (30, 1.8), (54, 1.0), (64, 0.7), (112, 0.9)], &[(0, 2.3), (112, 2.0)], true),
+            hour(
+                &[(0, 1.6), (30, 1.0), (54, 0.2), (64, 0.1), (112, 0.5)],
+                &[(0, 1.5), (64, 1.8), (112, 2.0)],
+                true,
+            ),
+            hour(
+                &[(0, 2.0), (30, 1.4), (54, 0.6), (64, 0.4), (112, 0.7)],
+                &[(0, 2.0), (112, 2.0)],
+                true,
+            ),
+            hour(
+                &[(0, 2.3), (30, 1.8), (54, 1.0), (64, 0.7), (112, 0.9)],
+                &[(0, 2.3), (112, 2.0)],
+                true,
+            ),
         ],
         strip: None,
         sails: vec![],
@@ -398,7 +456,13 @@ fn marsh() -> Place {
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
     moon(&mut c, 40, 16, 8);
-    for (x, y, b) in [(84, 9, true), (110, 20, false), (136, 5, false), (150, 25, false), (68, 27, false)] {
+    for (x, y, b) in [
+        (84, 9, true),
+        (110, 20, false),
+        (136, 5, false),
+        (150, 25, false),
+        (68, 27, false),
+    ] {
         star(&mut c, x, y, b);
     }
     hills(&mut c, (32, 48), 12, 5, 128);
@@ -480,9 +544,21 @@ fn marsh() -> Place {
         main: m,
         ground: ground_from(w, ground),
         hours: vec![
-            hour(&[(0, 2.4), (30, 1.8), (48, 1.0), (72, 0.7), (112, 0.9)], &[(0, 2.4), (72, 2.0), (112, 2.0)], true),
-            hour(&[(0, 2.7), (30, 2.1), (48, 1.4), (72, 0.9), (112, 1.0)], &[(0, 2.6), (72, 2.1), (112, 2.0)], true),
-            hour(&[(0, 2.9), (30, 2.3), (48, 1.7), (72, 1.0), (112, 1.0)], &[(0, 2.8), (72, 2.2), (112, 2.0)], true),
+            hour(
+                &[(0, 2.4), (30, 1.8), (48, 1.0), (72, 0.7), (112, 0.9)],
+                &[(0, 2.4), (72, 2.0), (112, 2.0)],
+                true,
+            ),
+            hour(
+                &[(0, 2.7), (30, 2.1), (48, 1.4), (72, 0.9), (112, 1.0)],
+                &[(0, 2.6), (72, 2.1), (112, 2.0)],
+                true,
+            ),
+            hour(
+                &[(0, 2.9), (30, 2.3), (48, 1.7), (72, 1.0), (112, 1.0)],
+                &[(0, 2.8), (72, 2.2), (112, 2.0)],
+                true,
+            ),
         ],
         strip: None,
         sails: vec![],
@@ -493,7 +569,14 @@ fn halt() -> Place {
     let top = 72;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
-    for (x, y, b) in [(12, 20, false), (37, 7, true), (70, 25, false), (96, 12, false), (128, 22, false), (151, 6, false)] {
+    for (x, y, b) in [
+        (12, 20, false),
+        (37, 7, true),
+        (70, 25, false),
+        (96, 12, false),
+        (128, 22, false),
+        (151, 6, false),
+    ] {
         star(&mut c, x, y, b);
     }
     hills(&mut c, (39, 48), 7, 8, 64);
@@ -515,7 +598,11 @@ fn halt() -> Place {
         m.set(x, 1, 0);
         m.set(x, 2, 3);
         for y in 3..7 {
-            let c = if x % 8 < 4 && y < 5 { 3 } else { 2 - (noise(x % 16, y, 3) % 2) as u8 };
+            let c = if x % 8 < 4 && y < 5 {
+                3
+            } else {
+                2 - (noise(x % 16, y, 3) % 2) as u8
+            };
             m.set(x, y, c);
         }
     }
@@ -605,8 +692,16 @@ fn halt() -> Place {
         main: m,
         ground: ground_from(w, ground),
         hours: vec![
-            hour(&[(0, 2.9), (30, 2.2), (47, 1.5), (72, 1.0), (112, 1.0)], &[(0, 2.8), (47, 2.2), (112, 2.0)], false),
-            hour(&[(0, 3.0), (30, 2.4), (47, 1.8), (72, 1.0), (112, 1.1)], &[(0, 3.0), (47, 2.4), (112, 2.0)], false),
+            hour(
+                &[(0, 2.9), (30, 2.2), (47, 1.5), (72, 1.0), (112, 1.0)],
+                &[(0, 2.8), (47, 2.2), (112, 2.0)],
+                false,
+            ),
+            hour(
+                &[(0, 3.0), (30, 2.4), (47, 1.8), (72, 1.0), (112, 1.1)],
+                &[(0, 3.0), (47, 2.4), (112, 2.0)],
+                false,
+            ),
         ],
         strip: Some(train()),
         sails: vec![],
@@ -672,7 +767,13 @@ fn orchard() -> Place {
     let top = 64;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
-    for (x, y, b) in [(10, 5, false), (48, 17, true), (90, 8, false), (122, 19, false), (154, 11, false)] {
+    for (x, y, b) in [
+        (10, 5, false),
+        (48, 17, true),
+        (90, 8, false),
+        (122, 19, false),
+        (154, 11, false),
+    ] {
         star(&mut c, x, y, b);
     }
     moon(&mut c, 104, 12, 7);
@@ -743,8 +844,16 @@ fn orchard() -> Place {
         main: m,
         ground: ground_from(w, ground),
         hours: vec![
-            hour(&[(0, 3.0), (24, 2.4), (40, 1.7), (64, 1.0), (112, 1.0)], &[(0, 3.0), (40, 2.5), (64, 2.0), (112, 2.0)], false),
-            hour(&[(0, 3.0), (24, 2.6), (40, 2.0), (64, 1.1), (112, 1.2)], &[(0, 3.0), (40, 2.6), (64, 2.1), (112, 2.0)], false),
+            hour(
+                &[(0, 3.0), (24, 2.4), (40, 1.7), (64, 1.0), (112, 1.0)],
+                &[(0, 3.0), (40, 2.5), (64, 2.0), (112, 2.0)],
+                false,
+            ),
+            hour(
+                &[(0, 3.0), (24, 2.6), (40, 2.0), (64, 1.1), (112, 1.2)],
+                &[(0, 3.0), (40, 2.6), (64, 2.1), (112, 2.0)],
+                false,
+            ),
         ],
         strip: None,
         sails: vec![],
@@ -757,10 +866,19 @@ fn sail(frame: i32) -> Canvas {
         let t = (arm as f32 + frame as f32 / 4.0) * std::f32::consts::FRAC_PI_2 + 0.1;
         let (dx, dy) = (t.cos(), t.sin());
         let at = |a: f32, b: f32| {
-            ((24.0 + dx * a - dy * b).round() as i32, (24.0 + dy * a + dx * b).round() as i32)
+            (
+                (24.0 + dx * a - dy * b).round() as i32,
+                (24.0 + dy * a + dx * b).round() as i32,
+            )
         };
-        s.poly(&[at(6.0, 0.0), at(23.0, 0.0), at(23.0, 6.0), at(6.0, 6.0)], 3);
-        s.poly(&[at(8.0, 1.5), at(21.5, 1.5), at(21.5, 4.5), at(8.0, 4.5)], 0);
+        s.poly(
+            &[at(6.0, 0.0), at(23.0, 0.0), at(23.0, 6.0), at(6.0, 6.0)],
+            3,
+        );
+        s.poly(
+            &[at(8.0, 1.5), at(21.5, 1.5), at(21.5, 4.5), at(8.0, 4.5)],
+            0,
+        );
         s.line(at(15.0, 1.0), at(15.0, 6.0), 3);
         s.thick(at(0.0, 0.0), at(23.0, 0.0), 3);
     }
@@ -777,7 +895,10 @@ fn hill() -> Place {
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
     for i in 0..26 {
-        let (x, y) = ((noise(i, 1, 55) % 252) as i32 + 2, (noise(i, 2, 55) % 54) as i32 + 2);
+        let (x, y) = (
+            (noise(i, 1, 55) % 252) as i32 + 2,
+            (noise(i, 2, 55) % 54) as i32 + 2,
+        );
         if !(128..192).contains(&x) {
             star(&mut c, x, y, i % 7 == 0);
         }
@@ -822,7 +943,10 @@ fn hill() -> Place {
     m.rect(272, g - 9, 7, 1, 0);
     // Telescope on three legs.
     let g = ground(560) - top;
-    m.poly(&[(545, g - 17), (566, g - 23), (568, g - 18), (547, g - 12)], 3);
+    m.poly(
+        &[(545, g - 17), (566, g - 23), (568, g - 18), (547, g - 12)],
+        3,
+    );
     m.line((549, g - 15), (565, g - 20), 0);
     m.rect(566, g - 24, 4, 8, 3);
     for (a, b) in [(557, 549), (557, 557), (557, 566)] {
@@ -862,8 +986,16 @@ fn hill() -> Place {
         main: m,
         ground: ground_from(w, ground),
         hours: vec![
-            hour(&[(0, 3.0), (34, 2.5), (60, 1.8), (72, 1.2), (112, 1.2)], &[(0, 3.0), (60, 2.4), (72, 2.1), (112, 2.0)], false),
-            hour(&[(0, 3.0), (40, 2.8), (62, 2.0), (72, 1.3), (112, 1.3)], &[(0, 3.0), (60, 2.5), (72, 2.2), (112, 2.1)], false),
+            hour(
+                &[(0, 3.0), (34, 2.5), (60, 1.8), (72, 1.2), (112, 1.2)],
+                &[(0, 3.0), (60, 2.4), (72, 2.1), (112, 2.0)],
+                false,
+            ),
+            hour(
+                &[(0, 3.0), (40, 2.8), (62, 2.0), (72, 1.3), (112, 1.3)],
+                &[(0, 3.0), (60, 2.5), (72, 2.2), (112, 2.1)],
+                false,
+            ),
         ],
         strip: None,
         sails: (0..4).map(sail).collect(),
@@ -875,7 +1007,14 @@ fn house() -> Place {
     let w = 768;
     let mut c = Canvas::new(256, 144, 1);
     moon(&mut c, 34, 20, 10);
-    for (x, y, b) in [(8, 7, false), (66, 9, true), (90, 27, false), (112, 6, false), (134, 20, true), (152, 32, false)] {
+    for (x, y, b) in [
+        (8, 7, false),
+        (66, 9, true),
+        (90, 27, false),
+        (112, 6, false),
+        (134, 20, true),
+        (152, 32, false),
+    ] {
         star(&mut c, x, y, b);
     }
     hills(&mut c, (40, 56), 14, 4, 128);
@@ -959,8 +1098,16 @@ fn house() -> Place {
         main: m,
         ground: ground_from(w, ground),
         hours: vec![
-            hour(&[(0, 3.0), (30, 2.5), (54, 1.9), (64, 1.0), (112, 1.1)], &[(0, 3.0), (64, 2.1), (112, 2.0)], true),
-            hour(&[(0, 3.0), (30, 2.6), (54, 2.0), (64, 1.1), (112, 1.2)], &[(0, 3.0), (64, 2.2), (112, 2.0)], true),
+            hour(
+                &[(0, 3.0), (30, 2.5), (54, 1.9), (64, 1.0), (112, 1.1)],
+                &[(0, 3.0), (64, 2.1), (112, 2.0)],
+                true,
+            ),
+            hour(
+                &[(0, 3.0), (30, 2.6), (54, 2.0), (64, 1.1), (112, 1.2)],
+                &[(0, 3.0), (64, 2.2), (112, 2.0)],
+                true,
+            ),
         ],
         strip: None,
         sails: vec![],
@@ -970,7 +1117,14 @@ fn house() -> Place {
 /// Hand-built letters for the title, drawn as strokes so the lake can carry them.
 fn title() -> Place {
     let mut c = Canvas::new(256, 144, 1);
-    for (x, y, b) in [(9, 6, true), (30, 60, false), (150, 9, false), (141, 62, true), (80, 4, false), (4, 44, false)] {
+    for (x, y, b) in [
+        (9, 6, true),
+        (30, 60, false),
+        (150, 9, false),
+        (141, 62, true),
+        (80, 4, false),
+        (4, 44, false),
+    ] {
         star(&mut c, x, y, b);
     }
     super::cards::lettering(&mut c);
@@ -1012,7 +1166,15 @@ fn title() -> Place {
 }
 
 pub fn all() -> Vec<Place> {
-    vec![ferry(), marsh(), halt(), orchard(), hill(), house(), title()]
+    vec![
+        ferry(),
+        marsh(),
+        halt(),
+        orchard(),
+        hill(),
+        house(),
+        title(),
+    ]
 }
 
 pub struct Packed {
@@ -1098,7 +1260,12 @@ pub fn pack(p: &Place) -> Result<Packed, String> {
     }
     let count = t.data.len();
     if count > 160 {
-        return Err(format!("{} needs {count} tiles, 160 fit: {scenery} scenery, {} path, {} strip", p.name, path - scenery, count - path));
+        return Err(format!(
+            "{} needs {count} tiles, 160 fit: {scenery} scenery, {} path, {} strip",
+            p.name,
+            path - scenery,
+            count - path
+        ));
     }
     Ok(Packed {
         tiles: t.bytes(),
@@ -1117,7 +1284,11 @@ pub fn preview(p: &Place, cam: i32, hour: usize) -> Canvas {
     let mut idx = Canvas::new(160, 144, 1);
     let titled = p.name == "TITLE";
     for y in 0..144 {
-        let src = if p.water && y >= WATERLINE { mirror(y - WATERLINE) } else { y };
+        let src = if p.water && y >= WATERLINE {
+            mirror(y - WATERLINE)
+        } else {
+            y
+        };
         let row = (src / 8) as usize;
         let s = match p.rates[row] {
             MAIN => cam,
@@ -1133,7 +1304,10 @@ pub fn preview(p: &Place, cam: i32, hour: usize) -> Canvas {
             } else {
                 let (u, v) = ((x + s) & 255, src);
                 let (sx, sy) = (u - SAIL_AT.0 * 8, v - SAIL_AT.1 * 8);
-                let over = p.sails.first().filter(|f| sx >= 0 && sy >= 0 && sx < f.w && sy < f.h);
+                let over = p
+                    .sails
+                    .first()
+                    .filter(|f| sx >= 0 && sy >= 0 && sx < f.w && sy < f.h);
                 match over.map(|f| f.get(sx, sy)) {
                     Some(c) if c != 1 => c,
                     _ => p.back.get(u, v),

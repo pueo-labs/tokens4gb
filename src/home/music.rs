@@ -175,7 +175,10 @@ impl Parser<'_> {
         while self.i < self.s.len() && self.s[self.i].is_ascii_digit() {
             self.i += 1;
         }
-        std::str::from_utf8(&self.s[from..self.i]).ok()?.parse().ok()
+        std::str::from_utf8(&self.s[from..self.i])
+            .ok()?
+            .parse()
+            .ok()
     }
     fn length(&mut self, default: u32) -> Result<u32, String> {
         let mut n = match self.number() {
@@ -247,7 +250,10 @@ pub fn compile(text: &str, channel: usize) -> Result<(Vec<u8>, u32), String> {
                 }
                 // The wave channel sounds an octave low for the same number.
                 n += if channel == 2 { 12 } else { 0 };
-                u8::try_from(n).ok().filter(|n| *n < REST).ok_or("note out of range")?
+                u8::try_from(n)
+                    .ok()
+                    .filter(|n| *n < REST)
+                    .ok_or("note out of range")?
             }
             _ => return Err(format!("unexpected {}", c as char)),
         };
@@ -285,7 +291,10 @@ pub fn assembly() -> Result<String, String> {
     for (i, s) in SONGS.iter().enumerate() {
         let id = s.id;
         defs += &format!("DEF {id} EQU {i}\n");
-        table += &format!("    db {}\n    dw {id}_0, {id}_1, {id}_2, {id}_3\n", speed(s.tempo));
+        table += &format!(
+            "    db {}\n    dw {id}_0, {id}_1, {id}_2, {id}_3\n",
+            speed(s.tempo)
+        );
         let mut lengths = Vec::new();
         for (c, text) in s.parts.iter().enumerate() {
             let (v, n) = compile(text, c).map_err(|e| format!("{id} channel {}: {e}", c + 1))?;

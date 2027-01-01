@@ -21,7 +21,10 @@ impl Symbols {
         ))
     }
     fn find(&self, name: &str) -> (usize, usize) {
-        *self.0.get(name).unwrap_or_else(|| panic!("no symbol {name}"))
+        *self
+            .0
+            .get(name)
+            .unwrap_or_else(|| panic!("no symbol {name}"))
     }
     pub fn at(&self, name: &str) -> usize {
         self.find(name).1
@@ -29,7 +32,11 @@ impl Symbols {
     /// Where a name in cartridge ROM sits in the image file.
     pub fn in_image(&self, name: &str) -> usize {
         let (bank, at) = self.find(name);
-        if at < 0x4000 { at } else { bank * 0x4000 + at - 0x4000 }
+        if at < 0x4000 {
+            at
+        } else {
+            bank * 0x4000 + at - 0x4000
+        }
     }
 }
 
@@ -72,8 +79,16 @@ impl<'a> Player<'a> {
             let late = self.word("wLate");
             self.c.step(buttons);
             if self.word("wLate") != late && self.trace {
-                println!("late at frame {} place {} x {} frozen {} paper {} native {:04x} fade {}",
-                    self.c.frame, self.byte("wScene"), self.word("wX"), self.byte("wFrozen"), self.byte("wPaperY"), self.word("wNative"), self.byte("wFade"));
+                println!(
+                    "late at frame {} place {} x {} frozen {} paper {} native {:04x} fade {}",
+                    self.c.frame,
+                    self.byte("wScene"),
+                    self.word("wX"),
+                    self.byte("wFrozen"),
+                    self.byte("wPaperY"),
+                    self.word("wNative"),
+                    self.byte("wFade")
+                );
             }
             if self.every > 0 && self.c.frame.is_multiple_of(self.every) {
                 self.shot(&format!("t{:05}", self.c.frame));
@@ -97,7 +112,11 @@ impl<'a> Player<'a> {
             self.hold(0, 1);
         }
         self.shot("stuck");
-        panic!("waited {limit} frames for {what}, place {} x {}", self.byte("wScene"), self.word("wX"));
+        panic!(
+            "waited {limit} frames for {what}, place {} x {}",
+            self.byte("wScene"),
+            self.word("wX")
+        );
     }
     pub fn shot(&mut self, name: &str) {
         if let Some(d) = &self.shots {
@@ -165,7 +184,12 @@ impl Player<'_> {
         self.walk_to(x, false);
         self.hold(pad::A, 3);
         self.hold(0, 3);
-        assert_eq!(self.byte("wFrozen"), 1, "nobody answered at {x} in place {}", self.byte("wScene"));
+        assert_eq!(
+            self.byte("wFrozen"),
+            1,
+            "nobody answered at {x} in place {}",
+            self.byte("wScene")
+        );
         self.talk(choice);
     }
 
@@ -252,13 +276,23 @@ impl Player<'_> {
                 while self.in_native("HushMill") {
                     self.hold(pad::A, 1);
                 }
-            } else if self.in_native("Finale") || self.in_native("WickJoins") || self.in_native("TrainStart") {
+            } else if self.in_native("Finale")
+                || self.in_native("WickJoins")
+                || self.in_native("TrainStart")
+            {
                 self.hold(0, 1);
             } else if self.flat() && self.byte("wFade") == 0 && self.native() == 0 {
                 let card = self.byte("wCardNow");
                 self.hold(0, if card == seen_card { 20 } else { 60 });
                 seen_card = card;
-                self.hold(if choice == Choice::Keep { pad::A } else { pad::B }, 4);
+                self.hold(
+                    if choice == Choice::Keep {
+                        pad::A
+                    } else {
+                        pad::B
+                    },
+                    4,
+                );
                 self.hold(0, 10);
             } else {
                 self.hold(pad::A, 3);
@@ -266,14 +300,20 @@ impl Player<'_> {
             }
         }
         self.shot("stuck");
-        panic!("the talk never ended, native {:04x} place {}", self.native(), self.byte("wScene"));
+        panic!(
+            "the talk never ended, native {:04x} place {}",
+            self.native(),
+            self.byte("wScene")
+        );
     }
 
     /// From a cold start to the first place. `fresh` starts a new walk even if
     /// one is saved.
     pub fn begin(&mut self, fresh: bool) {
         use crate::libretro::pad;
-        self.until(900, "the title", |p| p.byte("wScene") == 6 && p.byte("wFade") == 0);
+        self.until(900, "the title", |p| {
+            p.byte("wScene") == 6 && p.byte("wFade") == 0
+        });
         self.hold(0, 30);
         self.hold(pad::START, 4);
         self.hold(0, 40);
@@ -283,7 +323,9 @@ impl Player<'_> {
         self.hold(pad::A, 4);
         self.hold(0, 10);
         self.talk(Choice::Keep);
-        self.until(900, "the walk", |p| p.byte("wScene") < 6 && p.byte("wFade") == 0);
+        self.until(900, "the walk", |p| {
+            p.byte("wScene") < 6 && p.byte("wFade") == 0
+        });
     }
 }
 
@@ -373,7 +415,9 @@ impl Player<'_> {
             self.hold(pad::RIGHT, 1);
         }
         self.talk(choice);
-        self.until(2000, "the title", |p| p.byte("wScene") == 6 && p.byte("wFade") == 0);
+        self.until(2000, "the title", |p| {
+            p.byte("wScene") == 6 && p.byte("wFade") == 0
+        });
     }
 
     /// Straight through the places without stopping for anything.

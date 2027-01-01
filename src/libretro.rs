@@ -135,7 +135,13 @@ extern "C" fn input(port: u32, device: u32, _index: u32, id: u32) -> i16 {
     if port != 0 || device != 1 {
         return 0;
     }
-    with(|s| if id == 256 { s.pad as i16 } else { (s.pad >> (id & 15) & 1) as i16 })
+    with(|s| {
+        if id == 256 {
+            s.pad as i16
+        } else {
+            (s.pad >> (id & 15) & 1) as i16
+        }
+    })
 }
 
 /// Controller buttons as libretro joypad bits.
@@ -213,22 +219,39 @@ impl Console {
             let find = |n: &str| {
                 let c = CString::new(n).unwrap();
                 let p = dlsym(handle, c.as_ptr());
-                if p.is_null() { Err(format!("core lacks {n}")) } else { Ok(p) }
+                if p.is_null() {
+                    Err(format!("core lacks {n}"))
+                } else {
+                    Ok(p)
+                }
             };
             macro_rules! call {
                 ($n:literal, $t:ty) => {
                     std::mem::transmute::<*mut c_void, $t>(find($n)?)
                 };
             }
-            call!("retro_set_environment", extern "C" fn(extern "C" fn(u32, *mut c_void) -> bool))(
-                environment,
-            );
+            call!(
+                "retro_set_environment",
+                extern "C" fn(extern "C" fn(u32, *mut c_void) -> bool)
+            )(environment);
             call!("retro_init", extern "C" fn())();
-            call!("retro_set_video_refresh", extern "C" fn(extern "C" fn(*const c_void, u32, u32, usize)))(video);
-            call!("retro_set_audio_sample", extern "C" fn(extern "C" fn(i16, i16)))(sample);
-            call!("retro_set_audio_sample_batch", extern "C" fn(extern "C" fn(*const i16, usize) -> usize))(batch);
+            call!(
+                "retro_set_video_refresh",
+                extern "C" fn(extern "C" fn(*const c_void, u32, u32, usize))
+            )(video);
+            call!(
+                "retro_set_audio_sample",
+                extern "C" fn(extern "C" fn(i16, i16))
+            )(sample);
+            call!(
+                "retro_set_audio_sample_batch",
+                extern "C" fn(extern "C" fn(*const i16, usize) -> usize)
+            )(batch);
             call!("retro_set_input_poll", extern "C" fn(extern "C" fn()))(poll);
-            call!("retro_set_input_state", extern "C" fn(extern "C" fn(u32, u32, u32, u32) -> i16))(input);
+            call!(
+                "retro_set_input_state",
+                extern "C" fn(extern "C" fn(u32, u32, u32, u32) -> i16)
+            )(input);
             let path = CString::new(dir.join("walkhome.gb").to_string_lossy().as_bytes()).unwrap();
             std::fs::write(dir.join("walkhome.gb"), &rom).map_err(|e| e.to_string())?;
             let game = Game {

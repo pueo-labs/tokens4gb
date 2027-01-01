@@ -903,6 +903,9 @@ CardFound:
     call WaitChoice
 .shown
     call SaveStore
+    ld a, [wCardNow]
+    cp 18
+    jp nc, FadeOut       ; keepsakes come after the walk, with no world to go back to
     ; fall through
 
 ; Two full screens (postcards, the telescope) replace the world for a while.

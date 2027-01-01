@@ -15,7 +15,12 @@ pub struct Built {
     pub report: String,
 }
 
-fn words(out: &mut String, name: &str, pages: &[(String, Vec<u8>)], dir: &Path) -> Result<(), String> {
+fn words(
+    out: &mut String,
+    name: &str,
+    pages: &[(String, Vec<u8>)],
+    dir: &Path,
+) -> Result<(), String> {
     for (label, data) in pages {
         let file = format!("{}.bin", label.to_lowercase());
         fs::write(dir.join(&file), data).map_err(|e| format!("{file}: {e}"))?;
@@ -53,7 +58,9 @@ fn fades() -> Vec<u8> {
     (0..4)
         .flat_map(|step| {
             (0..=255u8).map(move |b| {
-                (0..4).fold(0, |o, i| o | (((b >> (i * 2)) & 3) + step).min(3) << (i * 2))
+                (0..4).fold(0, |o, i| {
+                    o | (((b >> (i * 2)) & 3) + step).min(3) << (i * 2)
+                })
             })
         })
         .collect()
@@ -79,7 +86,12 @@ fn generate(dir: &Path) -> Result<String, String> {
 
     // Objects and type
     data += "SECTION \"Sprites\", ROMX\n";
-    words(&mut data, "", &[("SpriteTiles".into(), sheet.common.clone())], dir)?;
+    words(
+        &mut data,
+        "",
+        &[("SpriteTiles".into(), sheet.common.clone())],
+        dir,
+    )?;
     data += "LocalTable: dw LocalTiles0, LocalTiles1, LocalTiles2, LocalTiles3, LocalTiles4, LocalTiles5\n";
     let room = 128 * 16 - sheet.common.len();
     for (i, p) in sheet.places.iter().enumerate() {
@@ -98,7 +110,12 @@ fn generate(dir: &Path) -> Result<String, String> {
         writeln!(report, "{}: {} of 160 tiles", p.name, k.count).unwrap();
         let mut tiles = k.tiles.clone();
         tiles.resize(160 * 16, 0);
-        write!(data, "SECTION \"Place {i}\", ROMX\nPlaceRates{i}:\n{}", db("", &p.rates).replacen(":\n", "", 1)).unwrap();
+        write!(
+            data,
+            "SECTION \"Place {i}\", ROMX\nPlaceRates{i}:\n{}",
+            db("", &p.rates).replacen(":\n", "", 1)
+        )
+        .unwrap();
         let mut parts = vec![
             (format!("PlaceTiles{i}"), tiles),
             (format!("PlaceMap{i}"), k.map),
@@ -114,7 +131,11 @@ fn generate(dir: &Path) -> Result<String, String> {
         }
         words(&mut data, "", &parts, dir)?;
         let columns = if i == 6 { 0 } else { p.width / 8 };
-        let sails = if k.sails.is_empty() { "0".into() } else { format!("PlaceSails{i}") };
+        let sails = if k.sails.is_empty() {
+            "0".into()
+        } else {
+            format!("PlaceSails{i}")
+        };
         write!(
             table,
             "    db BANK(PlaceTiles{i})\n    dw PlaceTiles{i}, PlaceMap{i}, PlaceColumns{i}, PlaceGround{i}, PlaceHours{i}\n    \
@@ -137,11 +158,21 @@ fn generate(dir: &Path) -> Result<String, String> {
     for (i, c) in list.iter().enumerate() {
         let (tiles, map) = picture(&c.art, 16, 10);
         writeln!(data, "SECTION \"Card {i}\", ROMX").unwrap();
-        words(&mut data, "", &[(format!("Card{i}"), [tiles, map].concat())], dir)?;
+        words(
+            &mut data,
+            "",
+            &[(format!("Card{i}"), [tiles, map].concat())],
+            dir,
+        )?;
     }
     let (tiles, map) = picture(&cards::sky(), 32, 32);
     data += "SECTION \"Sky\", ROMX\n";
-    words(&mut data, "", &[("SkyTiles".into(), tiles), ("SkyMap".into(), map)], dir)?;
+    words(
+        &mut data,
+        "",
+        &[("SkyTiles".into(), tiles), ("SkyMap".into(), map)],
+        dir,
+    )?;
     data += "SECTION \"Sky targets\", ROM0\nSkyTargets:\n";
     for (x, y) in cards::TARGETS {
         writeln!(data, "    db {x}, {y}").unwrap();
@@ -193,7 +224,10 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
     if o.status.success() {
         return Ok(());
     }
-    Err(format!("{cmd} failed\n{}", String::from_utf8_lossy(&o.stderr)))
+    Err(format!(
+        "{cmd} failed\n{}",
+        String::from_utf8_lossy(&o.stderr)
+    ))
 }
 
 pub fn tool_missing() -> bool {
@@ -233,16 +267,58 @@ pub fn build(root: &Path, dir: &Path, boot: bool) -> Result<Built, String> {
     let main = root.join("asm/home/main.asm");
     run(
         "rgbasm",
-        &["-Wall", "-Wno-obsolete", "-I", &include, "-I", &sources, "-o", &at("home.o"), &main.to_string_lossy()],
+        &[
+            "-Wall",
+            "-Wno-obsolete",
+            "-I",
+            &include,
+            "-I",
+            &sources,
+            "-o",
+            &at("home.o"),
+            &main.to_string_lossy(),
+        ],
     )?;
-    run("rgblink", &["-p", "0xff", "-m", &at("home.map"), "-n", &at("home.sym"), "-o", &at("raw.gb"), &at("home.o")])?;
-    let name = if boot { "walkhome-cart.gb" } else { "walkhome.gb" };
+    run(
+        "rgblink",
+        &[
+            "-p",
+            "0xff",
+            "-m",
+            &at("home.map"),
+            "-n",
+            &at("home.sym"),
+            "-o",
+            &at("raw.gb"),
+            &at("home.o"),
+        ],
+    )?;
+    let name = if boot {
+        "walkhome-cart.gb"
+    } else {
+        "walkhome.gb"
+    };
     fs::copy(at("raw.gb"), at(name)).map_err(|e| e.to_string())?;
     run(
         "rgbfix",
         &[
-            "-f", if boot { "lhg" } else { "hg" }, "-p", "0xff", "-m", "0x1b", "-r", "2", "-n", "0", "-l", "0x33",
-            "-k", "HB", "-t", "WALKHOMESONG", &at(name),
+            "-f",
+            if boot { "lhg" } else { "hg" },
+            "-p",
+            "0xff",
+            "-m",
+            "0x1b",
+            "-r",
+            "2",
+            "-n",
+            "0",
+            "-l",
+            "0x33",
+            "-k",
+            "HB",
+            "-t",
+            "WALKHOMESONG",
+            &at(name),
         ],
     )?;
     let rom = fs::read(at(name)).map_err(|e| e.to_string())?;
@@ -253,7 +329,13 @@ pub fn build(root: &Path, dir: &Path, boot: bool) -> Result<Built, String> {
     for l in map.lines().take(12).filter(|l| l.contains("used")) {
         writeln!(report, "{}", l.trim()).unwrap();
     }
-    write!(report, "{} ({} KiB, MBC5, 8 KiB battery RAM)", at(name), rom.len() / 1024).unwrap();
+    write!(
+        report,
+        "{} ({} KiB, MBC5, 8 KiB battery RAM)",
+        at(name),
+        rom.len() / 1024
+    )
+    .unwrap();
     Ok(Built { rom, report })
 }
 
@@ -269,7 +351,11 @@ pub fn preview(dir: &Path) -> Result<(), String> {
             Ok(k) => println!("{}: {} tiles", p.name, k.count),
             Err(e) => println!("{e}"),
         }
-        let n = if p.width > 256 { (p.width - 160) / 160 + 1 } else { 1 };
+        let n = if p.width > 256 {
+            (p.width - 160) / 160 + 1
+        } else {
+            1
+        };
         let mut all = Canvas::new(n * 164, 148, 0);
         for k in 0..n {
             let h = (k as usize * p.hours.len() / n as usize).min(p.hours.len() - 1);
