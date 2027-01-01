@@ -116,6 +116,14 @@ TitleScreen:
 .fresh
     call PaperClose
     call WalkClear
+    ld hl, wSaveState
+    ld a, [hl]
+    cp 4
+    jr nz, .kept
+    ld [hl], 0
+    ld hl, ScriptLost
+    call RunScript
+.kept
     ld hl, ScriptLetter
     ld a, [wWalks]
     and a
@@ -629,6 +637,10 @@ PauseMenu:
     ret
 .rest
     call SaveStore
+    ld a, [wSaveState]
+    cp 3
+    ld hl, ScriptNoSave
+    call z, RunScript
     call FadeOut
     ld a, 1
     ld [wOver], a

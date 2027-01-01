@@ -28,6 +28,11 @@ wToneWait: db
 wTonePtr: dw
 wHissWait: db
 wHissPtr: dw
+wGrid: db                ; ticks into the beat, 0 to 23
+wStep: db                ; note of a step waiting for its place in time
+wEcho: db                ; what last time's walk sang here, or 0
+wStepList: ds 5          ; one-note effect list
+wSung: db                ; last step note that sounded, for the replays
 wHomeTune: ds 64         ; the melody brought home, built from six choices
 
 SECTION "Sound", ROM0
@@ -107,6 +112,9 @@ SoundPlay:
     xor a
     ld [wTicks], a
     ld [wTicks + 1], a
+    ld [wGrid], a
+    ld [wStep], a
+    ld [wEcho], a
     call SoundRest
     ld a, 1
     ld [wSongOn], a
@@ -192,6 +200,7 @@ SoundFrame:
     inc hl
     inc [hl]
 .near
+    call StepTick
     ld hl, wVoices
     ld b, 0
 .voice
@@ -720,6 +729,178 @@ HissTick:
     ld a, h
     ld [wHissPtr + 1], a
     ret
+
+; ---- steps that sing ------------------------------------------------------
+;
+; A footstep plays the accompaniment's own note, so it always fits the chord.
+; East sings an octave up, west stays low, and Up lifts it once more. The note
+; waits for the next sixteenth, and one that lands on the beat rings longer.
+; Where the last walk was lifted, its high note answers on the sixteenth after.
+StepSing:
+    ld a, [wVoices + N_SIZE + N_NOTE]
+    and a
+    ret z
+    ld d, a
+    ld a, [wFace]
+    and a
+    jr nz, .west
+    ld a, d
+    add 12
+    ld d, a
+.west
+    ld e, d
+    ; 64 pixels of path to a bit, sixteen bits to a place
+    ld a, [wX]
+    rlca
+    rlca
+    and 3
+    ld b, a
+    ld a, [wX + 1]
+    add a
+    add a
+    or b
+    and 15
+    ld b, a
+    ld a, [wScene]
+    swap a
+    or b
+    ld c, a
+    ldh a, [hHeld]
+    bit PadUp, a
+    jr z, .level
+    ld a, e
+    add 12
+    ld e, a
+    push de
+    push bc
+    ld a, c
+    ld hl, wLifts
+    call BitSet
+    call StepNote
+    pop bc
+    pop de
+.level
+    ld a, c
+    ld hl, wLastLifts
+    call BitTest
+    jr z, .alone
+    ld a, d
+    add 12
+    call .fit
+.alone
+    ld [wEcho], a
+    ld a, e
+    call .fit
+    ld [wStep], a
+    ret
+.fit
+    cp 72
+    ret c
+    sub 12
+    jr .fit
+
+; A small quaver over the shell.
+StepNote:
+    ld hl, wTemp
+    ld a, SPR_NOTE + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, [wX]
+    ld [hli], a
+    ld a, [wX + 1]
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, [wY]
+    sub 26
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, -8
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, 14
+    ld [hli], a
+    ld [hl], 0
+    jp SpawnEffect
+
+; Once a tick, inside VBlank sound. A bell or a voice is never cut off.
+StepTick:
+    ld hl, wGrid
+    ld a, [hl]
+    inc a
+    cp 24
+    jr c, .beat
+    xor a
+.beat
+    ld [hl], a
+    ld c, a
+.six
+    and a
+    jr z, .grid
+    sub 6
+    ret c
+    jr .six
+.grid
+    ld a, [wToneWait]
+    and a
+    jr z, .free
+    ld a, [wTonePtr + 1]
+    cp HIGH(wStepList)
+    ret nz
+.free
+    ld hl, wStep
+    ld a, [hl]
+    and a
+    jr nz, .sing
+    inc hl
+    ld a, [hl]
+    and a
+    ret z
+    ld [hl], 0
+    ld b, a
+    ld de, $0851
+    jr .build
+.sing
+    ld [hl], 0
+    ld b, a
+    ld de, $0881
+    ld a, c
+    and a
+    jr nz, .build
+    ld de, $12a2
+.build
+    push bc
+    ld a, [wScene]
+    ld c, a
+    ld b, 0
+    ld hl, StepDuty
+    add hl, bc
+    pop bc
+    ld c, [hl]
+    ld hl, wStepList
+    ld a, d
+    ld [hli], a
+    ld a, c
+    ld [hli], a
+    ld a, e
+    ld [hli], a
+    ld a, b
+    ld [wSung], a
+    ld [hli], a
+    ld [hl], 0
+    ld a, 1
+    ld [wToneWait], a
+    ld a, LOW(wStepList)
+    ld [wTonePtr], a
+    ld a, HIGH(wStepList)
+    ld [wTonePtr + 1], a
+    ret
+; Planks, reeds, platform, grass, hill and jetty each have their own colour.
+StepDuty: db $80, $00, $40, $80, $00, $40, $80
 
 ; A = phrase 0 to 17. Play it alone, as a postcard does.
 PhraseSolo:

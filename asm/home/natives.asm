@@ -1378,6 +1378,10 @@ WalkRecord:
     ld hl, wHurried
     ld de, wLastHurried
     call .six
+    ld hl, wLifts
+    ld de, wLastLifts
+    call .six
+    call .six
     ld hl, wSongCount
     ld a, [hl]
     cp 8

@@ -8,6 +8,7 @@ wWalks: db               ; walks finished, stops at 255
 wLastKept: ds 6          ; 1 to 3 for each place on the previous walk
 wLastSat: ds 6
 wLastHurried: ds 6
+wLastLifts: ds 12        ; where the steps were sung high, a bit for each 64 pixels
 wTimes: ds 18            ; how often each tune came home
 wEverFollowed: db
 wEverIgnored: db
@@ -25,6 +26,7 @@ wFlags: ds 5
 wSat: ds 6               ; seconds
 wHurried: ds 6           ; seconds
 wTurned: ds 6
+wLifts: ds 12            ; the same for tonight
 wMet: db
 wFollowed: db
 wIgnored: db
@@ -34,7 +36,7 @@ DEF KEEP_SIZE EQU wKeepEnd - wKeep
 DEF WALK_SIZE EQU wKeepEnd - wWalk
 ASSERT KEEP_SIZE < 248
 wSaveTurn: db            ; sequence of the newest copy
-wSaveState: db           ; 0 fresh cartridge, 1 loaded, 2 written and read back, 3 failed
+wSaveState: db           ; 0 fresh cartridge, 1 loaded, 2 written and read back, 3 failed, 4 damaged
 
 SECTION "Save media", SRAM[$a000]
 sCopyA: ds 256
@@ -50,7 +52,7 @@ CopyCheck:
     cp "H"
     ret nz
     ld a, [hli]
-    cp 1                 ; layout version
+    cp 2                 ; layout version
     ret nz
     ld c, [hl]
     ld b, KEEP_SIZE + 1
@@ -126,9 +128,26 @@ SaveLoad:
     jr nz, .copy
     ld a, 1
     ld [wSaveState], a
-.fresh
+.shut
     xor a
     ld [RamGate], a
+    ret
+; No good copy. Was there ever one?
+.fresh
+    ld hl, sCopyA + 1
+    call .ours
+    ld hl, sCopyB + 1
+    call nz, .ours
+    jr nz, .shut
+    ld a, 4
+    ld [wSaveState], a
+    jr .shut
+.ours
+    ld a, [hli]
+    cp "H"
+    ret nz
+    ld a, [hl]
+    cp 2
     ret
 
 ; Write the older copy, then read it back.
@@ -151,7 +170,7 @@ SaveStore:
     ld [hli], a
     ld [hl], "H"
     inc hl
-    ld a, 1
+    ld a, 2
     ld [hli], a
     ld a, [wSaveTurn]
     ld [hli], a

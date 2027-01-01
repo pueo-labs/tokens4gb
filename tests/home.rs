@@ -47,7 +47,7 @@ impl Kit {
 /// The newest good copy in battery RAM, checked by this program's own sums.
 fn newest(save: &[u8], size: usize) -> Option<&[u8]> {
     let good = |c: &[u8]| {
-        if &c[..2] != b"WH" || c[2] != 1 {
+        if &c[..2] != b"WH" || c[2] != 2 {
             return false;
         }
         let (mut e, mut d) = (0u8, 0x5au8);
@@ -248,6 +248,18 @@ fn power_cut_keeps_the_walk(k: &Kit) -> Outcome {
         p.begin(false);
         (p.byte("wScene"), p.byte("wKept"), p.byte("wSaveState"))
     };
+    // What the cartridge thinks of its save before anything is pressed.
+    let told = |save: &[u8]| {
+        let mut p = k.player("gambatte", Some(save)).unwrap();
+        p.hold(0, 400);
+        p.byte("wSaveState")
+    };
+    assert_eq!(told(&save), 1, "a good save");
+    assert_eq!(
+        told(&[0xff; 8192]),
+        0,
+        "a new cartridge is not a damaged one"
+    );
     assert_eq!(
         resume(&save),
         (1, 1, 2),
@@ -262,8 +274,17 @@ fn power_cut_keeps_the_walk(k: &Kit) -> Outcome {
     let mut torn = save.clone();
     torn[newer + 20] ^= 0x10;
     assert_eq!(resume(&torn).1, 1, "the older copy has the tune too");
+    // Power gone part way: the cartridge spoils the first byte, writes upward
+    // and sets the first byte last. Stop it at many places.
+    for cut in [1, 2, 4, 5, 30, 90, size, size + 5, size + 6] {
+        let mut half = save.clone();
+        half[newer] = 0;
+        half[newer + cut..newer + 256].fill(0xff);
+        assert_eq!(resume(&half).1, 1, "a write cut at byte {cut}");
+    }
     // Known bad: both torn. It starts clean, and does not pretend.
     torn[(256 - newer) + 20] ^= 0x10;
+    assert_eq!(told(&torn), 4, "damage is noticed, and the player is told");
     assert_eq!(resume(&torn), (0, 0, 2), "a fresh first walk");
     Pass
 }
@@ -487,8 +508,77 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
     Pass
 }
 
+// ---- steps that sing --------------------------------------------------------
+
+/// Every note the steps sang over `frames`, as the cartridge chose them.
+fn steps(p: &mut Player, buttons: u16, frames: u32) -> Vec<u8> {
+    let (sung, list) = (p.s.at("wSung"), p.s.at("wStepList"));
+    let mut out = vec![];
+    let mut left = p.byte("wToneWait");
+    for _ in 0..frames {
+        p.hold(buttons, 1);
+        // A note has just started when its time left goes up.
+        let now = p.byte("wToneWait");
+        if now > left && p.word("wTonePtr") as usize == list + 4 {
+            out.push(p.c.work()[sung - 0xc000]);
+        }
+        left = now;
+    }
+    out
+}
+
+fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
+    let Some(mut p) = k.player("gambatte", None) else {
+        return Skipped("no gambatte core".into());
+    };
+    p.begin(true);
+    p.walk_to(190, false);
+    p.hold(0, 200);
+    // Known bad: nobody walks, so nothing may sing.
+    assert!(steps(&mut p, 0, 120).is_empty(), "a step note with no step");
+    let low = steps(&mut p, pad::RIGHT, 96);
+    p.walk_to(190, false);
+    p.hold(0, 60);
+    assert_eq!(p.bytes("wLifts", 12), [0; 12]);
+    let high = steps(&mut p, pad::RIGHT | pad::UP, 96);
+    let mean = |v: &[u8]| v.iter().map(|n| *n as f32).sum::<f32>() / v.len() as f32;
+    assert!(low.len() >= 4 && high.len() >= 4, "{low:?} {high:?}");
+    assert!(mean(&high) > mean(&low) + 5.0, "{low:?} {high:?}");
+    let lifts = p.bytes("wLifts", 12);
+    assert!(lifts[0] != 0 && lifts[1..] == [0; 11], "{lifts:?}");
+    // The busiest walking there is: hurrying and lifting, in every place.
+    for place in 1..5 {
+        p.go_on(true);
+        assert_eq!(p.byte("wScene"), place);
+        p.hold(pad::RIGHT | pad::UP | pad::B, 200);
+    }
+    let lifts = p.bytes("wLifts", 12);
+    assert!((0..5).all(|i| lifts[i * 2] != 0), "{lifts:?}");
+    steady(&p);
+    p.hurry_home();
+    assert_eq!(p.bytes("wLastLifts", 12), lifts);
+    steady(&p);
+    let save = p.c.save();
+    drop(p);
+    // The next evening, plain steps are answered there, after a power cut too.
+    let again = |save: Option<&[u8]>| {
+        let mut p = k.player("gambatte", save).unwrap();
+        p.begin(true);
+        p.walk_to(190, false);
+        p.hold(0, 200);
+        steps(&mut p, pad::RIGHT, 96).len()
+    };
+    let (answered, alone) = (again(Some(&save)), again(None));
+    assert!(answered >= alone + 3, "{answered} notes against {alone}");
+    Pass
+}
+
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 11] = [
+const TESTS: [Test; 12] = [
+    (
+        "steps_sing_and_are_remembered",
+        steps_sing_and_are_remembered,
+    ),
     ("image_is_a_cartridge", image_is_a_cartridge),
     (
         "buttons_alone_repeat_the_walk",

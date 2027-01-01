@@ -21,6 +21,14 @@ The opening letter and the first conversation teach the whole control set. The m
 
 The replay player sees everything in 7 minutes 15 seconds when it presses A at once, and in 8 minutes 37 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
 
+## The steps are the instrument
+
+The core loop in one sentence: walk a melody into the evening, stop for what answers, and choose which six tunes come home.
+
+A footstep plays the note the accompaniment is on, so it is always in the chord. East sings an octave up, west stays low, and holding Up lifts the step once more and lets a small quaver go. Notes wait for the next sixteenth, and one that lands on the beat rings longer. Each place has its own tone. The cartridge remembers, for every 64 pixels of path, whether you sang high there. On the next walk the same stretch answers your step with that high note, so a second walk is a duet with the first.
+
+It does not record whole melodies, and the song at the end is made of the kept tunes and not of the steps.
+
 ## Signature moment: the lake is real
 
 The world is reflected in the water, live, on a stock machine. An interrupt runs at the end of every screen line and changes the scroll position and the palette for the next one. Below the waterline it walks back up through the picture, squeezed and swaying, so hills, moon, houses, the train lamps and even the title lettering are mirrored from the same 1 KiB of map. Objects get darker, flipped twins. Nothing is drawn twice and nothing is prerendered. The finale puts the player's own song and lanterns on that water.
@@ -39,7 +47,7 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 **Sound.** Four channels, each with one job: pulse one sings, pulse two answers or plays arpeggios, the wave channel is bass, noise is brushes. Every place has its own score in the same family of chords, and sitting down thins it to two voices. Effects borrow a channel for a moment and give it back. The score is authored in `src/home/music.rs`; a build fails if any part is not exactly in time.
 
-**Input.** Left and Right walk. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, plays the song so far, or saves and rests. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
+**Input.** Left and Right walk, and each step is a note. Hold Up to lift it. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, plays the song so far, or saves and rests. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
 
 **Media.** Cartridge label: the word "Home" upside down in dark water under its upright self. Header title `WALKHOMESONG`, version 0, licensee `HB`.
 
@@ -48,7 +56,7 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 | Resource | Use | Limit |
 | --- | --- | --- |
 | Cartridge ROM | 256 KiB image, 8 switchable banks holding data | 512 banks on MBC5 |
-| Fixed bank | 15.3 KiB | 16 KiB |
+| Fixed bank | 15.6 KiB | 16 KiB |
 | Work RAM | 2.0 KiB for state, plus line tables and buffers | 8 KiB |
 | Battery RAM | two copies of 256 bytes | 8 KiB |
 | Background tiles | 135 to 159 for each place | 160 |
@@ -58,4 +66,4 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 ## Saving
 
-The long memory (postcards, songs, habits) and the walk in progress are written together at every new place and every postcard. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole.
+The long memory (postcards, songs, habits) and the walk in progress are written together at every new place and every postcard. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so and starts again, and if the cartridge does not hold a save, "Save and rest" says that too.

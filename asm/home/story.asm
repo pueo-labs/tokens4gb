@@ -137,6 +137,16 @@ ScriptAgain:
     who "A card from Nan", SFX_TALK_LOW
     say "I have been humming", "your last one all", "week."
     say "Come again. It is", "never the same walk", "twice."
+    say "Where you sang high", "last time, the path", "still hums it."
+    done
+; Both copies of the save were damaged.
+ScriptLost:
+    say "Your old walks got", "wet and cannot be", "read. I am sorry."
+    say "This is a fresh", "start. All the rest", "is as it was."
+    done
+; The cartridge did not hold what was written to it.
+ScriptNoSave:
+    say "This cartridge did", "not keep the walk.", "Check its battery."
     done
 ScriptNoSongs:
     say "No songs yet.", "Walk home once and", "one will be here."
@@ -153,6 +163,7 @@ ScriptPell:
     say "Left and Right to", "walk. Hold B if you", "must hurry."
     say "Down sits. I would", "do more of that", "than most."
     say "And when something", "lets you, press A", "and say hello."
+    say "Your steps sing.", "Hold Up as you walk", "to lift the note."
     done
 .again
     if_last P_FERRY, 1, .rang

@@ -192,6 +192,7 @@ PoseFrame:
     push bc
     ld a, SFX_STEP
     call SoundEffect
+    call StepSing
     pop bc
 .set
     ld a, b
