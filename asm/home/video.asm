@@ -293,6 +293,26 @@ FillVideo:
     jr nz, .byte
     ret
 
+; Fill one row of the paper, four tiles for each time the screen lets us in.
+FillRow:
+    ld c, 5
+    ld d, a
+.four
+    di
+.wait
+    ldh a, [rSTAT]
+    and 2
+    jr nz, .wait
+    ld a, d
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+    ei
+    dec c
+    jr nz, .four
+    ret
+
 ; Begin a queue entry. A = length and direction, HL = address. Returns DE.
 QueueEntry:
     ld b, a
@@ -524,7 +544,7 @@ BuildShades:
     ld c, 144
     ld [bc], a
     ; Objects fade with the scene.
-    ld l, $e4
+    ld l, $e0            ; the lightest paint is white, so things glow
     ld a, [hl]
     ldh [rOBP0], a
     ld l, $f9

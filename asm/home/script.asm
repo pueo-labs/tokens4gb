@@ -634,8 +634,7 @@ CaptionWrite:
     ld hl, MapPaper
     ld a, TILE_RULE
 .fill
-    ld bc, 20
-    jp FillVideo
+    jp FillRow
 .first
     ld hl, MapPaper + 33
     jr .print

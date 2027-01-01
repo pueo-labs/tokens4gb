@@ -136,13 +136,20 @@ CompanionThink:
     ld a, [wWickTool]
     and a
     call nz, CompanionSettle
+    ; Look on one beat and choose on the next, so neither is a long frame.
     ldh a, [hFrame]
     and 63
+    cp 48
+    jr z, Observe
+    and a
+    ret nz
+    ld a, [wObsPlace]
+    ld hl, wScene
+    cp [hl]
     ret nz
     ld a, [wCaption]
     and a
     ret nz
-    call Observe
     ldh a, [hBank]
     push af
     ld a, BANK("Story")
