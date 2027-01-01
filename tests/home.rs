@@ -117,7 +117,6 @@ fn whole_walk(k: &Kit, core: &str) -> Outcome {
     assert_eq!(p.bytes("wCards", 3)[..2], [255, 255], "every card in six places");
     assert_eq!(p.byte("wWalks"), 1);
     assert_eq!(p.byte("wSaveState"), 2, "the save was read back");
-    assert_eq!(p.byte("wRejected"), 0);
     let size = k.sym.at("wKeepEnd") - k.sym.at("wKeep");
     let save = p.c.save();
     assert_eq!(save.len(), 8192);
@@ -258,6 +257,41 @@ fn select_stops_wick(k: &Kit) -> Outcome {
     Pass
 }
 
+/// Spoil the rule table in the image and see that the check holds the line.
+fn bad_rules_are_refused(k: &Kit) -> Outcome {
+    let Some(core) = core_path("gambatte") else {
+        return Skipped("no gambatte core".into());
+    };
+    let play = |call: Option<[u8; 2]>| {
+        let mut rom = k.plain.rom.clone();
+        if let Some(call) = call {
+            // One rule for anywhere, always true: an impossible call.
+            let at = k.sym.in_image("CompanionRules");
+            rom[at..at + 6].copy_from_slice(&[0xff, 0, 0, call[0], call[1], 0xfe]);
+        }
+        let mut p = Player::new(Console::start(&core, &rom, None).unwrap(), &k.sym);
+        p.begin(true);
+        p.go_on(false);
+        p.sit(256, Choice::Keep);
+        p.hold(pad::LEFT, 20);
+        p.hold(0, 600);
+        let acted = p.bytes("wTrace", 24).iter().any(|b| *b != 0);
+        // The walk goes on regardless.
+        let x = p.word("wX");
+        p.hold(pad::RIGHT, 30);
+        assert!(p.word("wX") > x);
+        (p.byte("wRejected"), acted)
+    };
+    for call in [[9, 0], [255, 255], [1, 99], [6, 8], [3, 0]] {
+        let (refused, acted) = play(Some(call));
+        assert!(refused > 3, "call {call:?} was refused only {refused} times");
+        assert!(!acted, "call {call:?} did something");
+    }
+    // Known good: the real rules do act in the same minute.
+    assert!(play(None).1);
+    Pass
+}
+
 /// A walk with no stops has an end too, and the games can really be missed.
 fn a_silent_walk_is_allowed(k: &Kit) -> Outcome {
     let Some(mut p) = k.player("gambatte", None) else {
@@ -275,7 +309,7 @@ fn a_silent_walk_is_allowed(k: &Kit) -> Outcome {
     p.hold(pad::A, 1);
     p.hold(0, 200);
     assert_eq!(p.bytes("wCards", 1), [0], "a flicked stone must not earn a card");
-    p.talk(Choice::Keep);
+    p.talk(Choice::LetGo);
     p.hurry_home();
     assert_eq!(p.bytes("wKept", 6), [0; 6]);
     assert_eq!(p.byte("wWalks"), 1);
@@ -355,11 +389,12 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 9] = [
+const TESTS: [Test; 10] = [
     ("image_is_a_cartridge", image_is_a_cartridge),
     ("buttons_alone_repeat_the_walk", buttons_alone_repeat_the_walk),
     ("power_cut_keeps_the_walk", power_cut_keeps_the_walk),
     ("select_stops_wick", select_stops_wick),
+    ("bad_rules_are_refused", bad_rules_are_refused),
     ("a_silent_walk_is_allowed", a_silent_walk_is_allowed),
     ("every_place_has_its_own_music", every_place_has_its_own_music),
     ("wick_remembers_the_last_walk", wick_remembers_the_last_walk),

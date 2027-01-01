@@ -3,7 +3,7 @@
 use crate::libretro::Console;
 use std::{collections::HashMap, path::Path};
 
-pub struct Symbols(HashMap<String, usize>);
+pub struct Symbols(HashMap<String, (usize, usize)>);
 
 impl Symbols {
     pub fn load(path: &Path) -> Result<Self, String> {
@@ -12,14 +12,24 @@ impl Symbols {
             text.lines()
                 .filter_map(|l| {
                     let (at, name) = l.split_once(' ')?;
-                    let addr = usize::from_str_radix(at.split_once(':')?.1, 16).ok()?;
-                    Some((name.to_string(), addr))
+                    let (bank, at) = at.split_once(':')?;
+                    let bank = usize::from_str_radix(bank, 16).ok()?;
+                    let at = usize::from_str_radix(at, 16).ok()?;
+                    Some((name.to_string(), (bank, at)))
                 })
                 .collect(),
         ))
     }
-    pub fn at(&self, name: &str) -> usize {
+    fn find(&self, name: &str) -> (usize, usize) {
         *self.0.get(name).unwrap_or_else(|| panic!("no symbol {name}"))
+    }
+    pub fn at(&self, name: &str) -> usize {
+        self.find(name).1
+    }
+    /// Where a name in cartridge ROM sits in the image file.
+    pub fn in_image(&self, name: &str) -> usize {
+        let (bank, at) = self.find(name);
+        if at < 0x4000 { at } else { bank * 0x4000 + at - 0x4000 }
     }
 }
 
@@ -350,19 +360,19 @@ impl Player<'_> {
             }
             self.go_on(plan.hurry);
         }
-        self.finish();
+        self.finish(Self::pick(plan, 5, 2));
     }
 
     /// Down the jetty, through the song, to the title.
-    pub fn finish(&mut self) {
+    pub fn finish(&mut self, choice: Choice) {
         use crate::libretro::pad;
-        for _ in 0..600 {
+        for _ in 0..1000 {
             if self.byte("wFrozen") == 1 {
                 break;
             }
             self.hold(pad::RIGHT, 1);
         }
-        self.talk(Choice::Keep);
+        self.talk(choice);
         self.until(2000, "the title", |p| p.byte("wScene") == 6 && p.byte("wFade") == 0);
     }
 
@@ -371,6 +381,6 @@ impl Player<'_> {
         while self.byte("wScene") != 5 {
             self.go_on(true);
         }
-        self.finish();
+        self.finish(Choice::LetGo);
     }
 }
