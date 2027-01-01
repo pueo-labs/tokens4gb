@@ -52,6 +52,8 @@ pub struct Player<'a> {
     pub every: u64,
     /// Frames to spend reading before each press of A on words.
     pub reading: u32,
+    /// Checks the picture after every frame.
+    pub watch: Option<super::watch::Watch>,
 }
 
 impl<'a> Player<'a> {
@@ -64,6 +66,7 @@ impl<'a> Player<'a> {
             trace: false,
             every: 0,
             reading: 0,
+            watch: None,
         }
     }
     pub fn byte(&self, name: &str) -> u8 {
@@ -81,6 +84,9 @@ impl<'a> Player<'a> {
         for _ in 0..frames {
             let late = self.word("wLate");
             self.c.step(buttons);
+            if let Some(w) = &mut self.watch {
+                w.look(&self.c, self.s);
+            }
             if self.word("wLate") != late && self.trace {
                 println!(
                     "late at frame {} place {} x {} frozen {} paper {} native {:04x} fade {}",

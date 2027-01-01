@@ -40,6 +40,10 @@ VBlank:
     ldh [hTab], a
     ldh a, [hPaperY]
     ldh [rWY], a
+    ldh a, [hLight]
+    ldh [rOBP0], a
+    ldh a, [hLight + 1]
+    ldh [rOBP1], a
     call FlushQueue
     call FlushTiles
     xor a
@@ -546,10 +550,10 @@ BuildShades:
     ; Objects fade with the scene.
     ld l, $e0            ; the lightest paint is white, so things glow
     ld a, [hl]
-    ldh [rOBP0], a
+    ldh [hLight], a
     ld l, $f9
     ld a, [hl]
-    ldh [rOBP1], a
+    ldh [hLight + 1], a
     pop af
     jp SetBank
 

@@ -219,8 +219,10 @@ LoadPlace:
     ld a, [hli]
     ld [wGroundSource + 1], a
     ld a, [hli]
+    ld [wHourBase], a
     ld [wHourSource], a
     ld a, [hli]
+    ld [wHourBase + 1], a
     ld [wHourSource + 1], a
     ld a, [hli]
     ld [wHourCount], a
@@ -653,20 +655,25 @@ HourTick:
     dec a
     cp b
     ret c
-    ld a, b
-    sub [hl]
     ld [hl], b
+    ; Count from the first hour. A return to the middle of a place may be more
+    ; than one hour from where the table last pointed.
+    ld hl, wHourBase
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
     ld de, 144
-    jr nc, .later
-    ld de, -144
-.later
-    ld hl, wHourSource
-    ld a, [hl]
-    add e
-    ld [hli], a
-    ld a, [hl]
-    adc d
-    ld [hl], a
+    inc b
+    jr .next
+.hour
+    add hl, de
+.next
+    dec b
+    jr nz, .hour
+    ld a, l
+    ld [wHourSource], a
+    ld a, h
+    ld [wHourSource + 1], a
     jp MarkShades
 
 ; ---- everything that moves without the player ------------------------------

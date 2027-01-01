@@ -939,7 +939,7 @@ ReturnWorld:
     ld [wFace], a
     ld a, SPR_STAND
     ld [wPoseFrame], a
-    call HourSettle
+    call HourTick       ; the hour that fits, while it is still dark
     call WickReturn
     call SongHere
     jp FadeIn
@@ -960,17 +960,6 @@ WickReturn:
     ld [wWickX], a
     ld a, [wX + 1]
     ld [wWickX + 1], a
-    ret
-
-; Bring the light to the hour that fits wX, in the dark.
-HourSettle:
-    ld b, 4
-.again
-    push bc
-    call HourTick
-    pop bc
-    dec b
-    jr nz, .again
     ret
 
 CardFoot:                ; DE = line in ROM0

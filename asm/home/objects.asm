@@ -59,16 +59,22 @@ DrawObjects:
 
 ; HL = path position of a 16 pixel cell's centre. Returns C = object column,
 ; carry set when it is off the screen.
+;
+; Subtract a byte at a time. The first version made a negative camera in DE and
+; finished it with `inc de`. With the camera between 256 and 511 that is a 16-bit
+; increment inside $FE00 to $FEFF, which spoils object memory on this console
+; when the screen is searching for objects.
 ToScreen:
     ld a, [wCam]
-    cpl
     ld e, a
+    ld a, l
+    sub e
+    ld l, a
     ld a, [wCam + 1]
-    cpl
-    ld d, a
-    inc de
-    add hl, de
+    ld e, a
     ld a, h
+    sbc e
+    ld h, a
     and a
     jr z, .right
     inc a

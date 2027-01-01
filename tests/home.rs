@@ -7,6 +7,7 @@ use rom::{
     home::{
         build::{Built, boot_check, build, tool_missing},
         player::{Choice, Plan, Player, Symbols},
+        watch::Watch,
     },
     libretro::{Console, core_path, pad},
 };
@@ -38,27 +39,47 @@ impl Kit {
         let c = Console::start(&core_path(core)?, &self.plain.rom, save).unwrap();
         Some(Player::new(c, &self.sym))
     }
+    /// The same, with every frame checked as it is shown.
+    fn watched(&self, core: &str, save: Option<&[u8]>) -> Option<Player<'_>> {
+        let mut p = self.player(core, save)?;
+        p.watch = Some(Watch::new());
+        Some(p)
+    }
+    /// Battery RAM holding one good copy with these fields set.
+    fn save_with(&self, fields: &[(&str, &[u8])]) -> Vec<u8> {
+        let size = self.sym.at("wKeepEnd") - self.sym.at("wKeep");
+        let mut c = vec![0; 4 + size];
+        c[..4].copy_from_slice(&[b'W', b'H', LAYOUT, 1]);
+        for (name, v) in fields {
+            c[self.field(name)..][..v.len()].copy_from_slice(v);
+        }
+        c.extend(sum(&c[3..]));
+        let mut save = vec![0xff; 8192];
+        save[COPIES[0]..][..c.len()].copy_from_slice(&c);
+        save
+    }
     /// Save state as the cartridge lays it out: offset of a name in a copy.
     fn field(&self, name: &str) -> usize {
         4 + self.sym.at(name) - self.sym.at("wKeep")
     }
 }
 
+/// Layout version and where the two copies are.
+const LAYOUT: u8 = 2;
+const COPIES: [usize; 2] = [0, 256];
+
+fn sum(b: &[u8]) -> [u8; 2] {
+    b.iter().fold([0, 0x5a], |[e, d], b| {
+        let (e, over) = e.overflowing_add(*b);
+        [e, d.wrapping_add(over as u8).rotate_left(1)]
+    })
+}
+
 /// The newest good copy in battery RAM, checked by this program's own sums.
 fn newest(save: &[u8], size: usize) -> Option<&[u8]> {
-    let good = |c: &[u8]| {
-        if &c[..2] != b"WH" || c[2] != 2 {
-            return false;
-        }
-        let (mut e, mut d) = (0u8, 0x5au8);
-        for b in &c[3..4 + size] {
-            let (s, over) = e.overflowing_add(*b);
-            e = s;
-            d = d.wrapping_add(over as u8).rotate_left(1);
-        }
-        c[4 + size] == e && c[5 + size] == d
-    };
-    let (a, b) = (&save[..256], &save[256..512]);
+    let good =
+        |c: &[u8]| c[..3] == [b'W', b'H', LAYOUT] && c[4 + size..][..2] == sum(&c[3..4 + size]);
+    let [a, b] = COPIES.map(|at| &save[at..at + 6 + size]);
     match (good(a), good(b)) {
         (true, true) if b[3].wrapping_sub(a[3]) == 1 => Some(b),
         (true, _) => Some(a),
@@ -125,15 +146,135 @@ fn image_is_a_cartridge(k: &Kit) -> Outcome {
     Pass
 }
 
+// ---- the picture ----------------------------------------------------------
+
+/// No frame so far had the wrong light or a spoiled object.
+fn picture_held(p: &Player, what: &str) -> (u64, u64) {
+    let w = p.watch.as_ref().unwrap();
+    if let Some(first) = w.bad_shades.first() {
+        panic!(
+            "{what}: {} frames in the wrong light, {first}",
+            w.bad_shades.len()
+        );
+    }
+    if let Some(first) = w.bad_objects.first() {
+        panic!(
+            "{what}: {} frames with spoiled objects, {first}",
+            w.bad_objects.len()
+        );
+    }
+    (w.shades, w.objects)
+}
+
+/// Every neighbour and thing that answers, by place, as the walker finds them.
+const STOPS: [&[u16]; 6] = [
+    &[140, 304, 440, 648],
+    &[256, 430, 828],
+    &[256, 404, 645, 724],
+    &[250, 487, 624, 752],
+    &[276, 548, 600, 804, 920],
+    &[200, 500],
+];
+const SEATS: [u16; 5] = [648, 256, 804, 200, 0];
+
+/// Do one thing, then walk the whole place both ways. The light must follow
+/// the walker wherever the thing left it.
+fn light_holds_after_everything(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut frames = 0;
+    for (place, stops) in STOPS.iter().enumerate() {
+        for (i, &x) in stops.iter().enumerate() {
+            for choice in [Choice::Keep, Choice::LetGo] {
+                let at = [place as u8];
+                let save = k.save_with(&[
+                    ("wUnderway", &[1]),
+                    ("wAtPlace", &at),
+                    ("wWalks", &[1]),
+                    ("wMet", &[3]),
+                ]);
+                let mut p = k.watched("gambatte", Some(&save)).unwrap();
+                p.begin(false);
+                if SEATS.contains(&x) && !(place == 1 && i > 0) {
+                    p.sit(x, choice);
+                } else {
+                    p.greet(x, choice);
+                }
+                p.walk_to(20, true);
+                p.walk_to(if place == 5 { 700 } else { 1008 }, true);
+                p.walk_to(x, true);
+                frames += picture_held(&p, &format!("place {place}, after {x}, {choice:?}")).0;
+            }
+        }
+    }
+    println!("    {frames} frames in the right light");
+    assert!(frames > 50_000);
+    Pass
+}
+
+/// Object memory in the strict core, frame by frame. This console spoils it
+/// when a 16-bit register is counted inside $FE00 to $FEFF at a bad moment.
+fn objects_are_never_spoiled(k: &Kit) -> Outcome {
+    let scan = |rom: &[u8]| -> Option<(u64, usize)> {
+        let core = core_path("sameboy")?;
+        let (mut seen, mut bad) = (0, 0);
+        // The middle of two places, where the camera passes 256 to 511.
+        for (place, x) in [(3u8, 487u16), (5, 500)] {
+            let save = k.save_with(&[
+                ("wUnderway", &[1]),
+                ("wAtPlace", &[place]),
+                ("wWalks", &[1]),
+                ("wMet", &[3]),
+            ]);
+            let mut p = Player::new(Console::start(&core, rom, Some(&save)).unwrap(), &k.sym);
+            p.watch = Some(Watch::new());
+            p.begin(false);
+            p.walk_to(x, true);
+            p.hold(0, 300);
+            p.walk_to(300, true);
+            let w = p.watch.as_ref().unwrap();
+            seen += w.objects;
+            bad += w.bad_objects.len();
+        }
+        Some((seen, bad))
+    };
+    let Some((seen, bad)) = scan(&k.plain.rom) else {
+        return Skipped("no sameboy core".into());
+    };
+    assert!(seen > 1500, "only {seen} frames compared");
+    assert_eq!(bad, 0, "of {seen} frames");
+    // Known bad: count DE once while the camera is there, as the game once did.
+    let mut rom = k.plain.rom.clone();
+    let at = k.sym.in_image("ToScreen");
+    // ld a,[wCam]; ld e,a; ld a,l; sub e; ld l,a; ld a,[wCam+1]; ld e,a; ld a,h; sbc e; ld h,a
+    let (lo, hi) = (rom[at + 1..at + 3].to_vec(), rom[at + 8..at + 10].to_vec());
+    let old = [
+        &[0xfa],
+        &lo[..],
+        &[0x2f, 0x5f, 0xfa],
+        &hi[..],
+        &[0x2f, 0x57, 0x13, 0x19],
+    ]
+    .concat();
+    rom[at..at + old.len()].copy_from_slice(&old);
+    rom[at + old.len()..at + 14].fill(0);
+    let (_, bad) = scan(&rom).unwrap();
+    assert!(bad > 50, "the old camera sum spoiled only {bad} frames");
+    Pass
+}
+
 // ---- whole walks ----------------------------------------------------------
 
 fn whole_walk(k: &Kit, core: &str) -> Outcome {
-    let Some(mut p) = k.player(core, None) else {
+    let Some(mut p) = k.watched(core, None) else {
         return Skipped(format!("no {core} core"));
     };
     p.begin(true);
     p.walk_home(&FULL);
     steady(&p);
+    let (shades, objects) = picture_held(&p, core);
+    assert!(shades > 20_000 && (core != "sameboy" || objects > 20_000));
     assert_eq!(p.bytes("wKept", 6), FULL.tunes, "the tunes kept on the way");
     assert_eq!(
         p.bytes("wCards", 3)[..2],
@@ -574,7 +715,9 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 12] = [
+const TESTS: [Test; 14] = [
+    ("light_holds_after_everything", light_holds_after_everything),
+    ("objects_are_never_spoiled", objects_are_never_spoiled),
     (
         "steps_sing_and_are_remembered",
         steps_sing_and_are_remembered,

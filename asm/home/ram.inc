@@ -44,7 +44,8 @@ wPlaceWidth: dw
 wPlaceBank: db
 wColumnSource: dw
 wGroundSource: dw
-wHourSource: dw
+wHourBase: dw            ; the first hour of this place
+wHourSource: dw          ; the hour on the screen
 wHourCount: db
 wHour: db
 wSailSource: dw
@@ -105,6 +106,7 @@ hNew: db
 hQueue: db
 hObject: db
 hPaperY: db
+hLight: dw               ; object palettes for the next frame
 hTmp: ds 4
 
 SECTION "Gate", WRAM0

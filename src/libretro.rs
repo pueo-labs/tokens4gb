@@ -29,8 +29,27 @@ struct Variable {
     value: *const c_char,
 }
 
+#[repr(C)]
+struct Region {
+    flags: u64,
+    data: *const u8,
+    offset: usize,
+    start: usize,
+    select: usize,
+    disconnect: usize,
+    len: usize,
+    space: *const c_char,
+}
+#[repr(C)]
+struct Map {
+    list: *const Region,
+    count: u32,
+}
+
 #[derive(Default)]
 struct State {
+    /// Address, host pointer and length of each region the core shows.
+    map: Vec<(usize, usize, usize)>,
     format: u32,
     width: usize,
     height: usize,
@@ -85,6 +104,14 @@ extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                 });
                 v.value = found.unwrap_or(std::ptr::null());
                 return found.is_some();
+            }
+            36 => {
+                let m = &*(data as *const Map);
+                let list = std::slice::from_raw_parts(m.list, m.count as usize);
+                let map = list.iter().filter(|r| !r.data.is_null());
+                let map = map.map(|r| (r.start, r.data.add(r.offset) as usize, r.len));
+                let map = map.collect();
+                with(|s| s.map = map);
             }
             _ => return false,
         }
@@ -312,6 +339,13 @@ impl Console {
     /// Battery RAM as it would survive a power cut now.
     pub fn save(&self) -> Vec<u8> {
         self.region(SAVE).to_vec()
+    }
+    /// Bytes at a console address, when the core shows that part of memory.
+    pub fn peek(&self, at: usize, n: usize) -> Option<Vec<u8>> {
+        let map = with(|s| s.map.clone());
+        let (start, data, _) = map.into_iter().find(|r| at >= r.0 && at + n <= r.0 + r.2)?;
+        // SAFETY: as in `region`, the core keeps this memory while loaded.
+        Some(unsafe { std::slice::from_raw_parts((data as *const u8).add(at - start), n).to_vec() })
     }
     /// The picture as 160 by 144 shades, 0 lightest.
     pub fn shades(&self) -> Vec<u8> {
