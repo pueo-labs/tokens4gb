@@ -110,7 +110,7 @@ impl Canvas {
                 }
             }
             xs.sort_by(f32::total_cmp);
-            for s in xs.chunks_exact(2) {
+            for s in xs.as_chunks::<2>().0 {
                 for x in s[0].round() as i32..s[1].round() as i32 {
                     self.set(x, y, c);
                 }

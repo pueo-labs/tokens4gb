@@ -363,7 +363,7 @@ fn ferry() -> Place {
         m.set(x, g + 2, if x % 8 == 7 { 3 } else { 0 });
         m.set(x, g + 3, if x % 8 == 7 { 3 } else { 2 });
         m.set(x, g + 4, 3);
-        if x >= 128 && x < 888 {
+        if (128..888).contains(&x) {
             m.set(x, g - 12, 3);
             m.set(x, g - 7, 2);
         }
@@ -1022,7 +1022,7 @@ fn house() -> Place {
     treeline(&mut c, 62, 8, 3, 6);
     c.rect(0, 62, 256, 1, 2);
     c.rect(0, 63, 256, 1, 1);
-    let ground = |x: i32| 104 + 0 * x;
+    let ground = |_: i32| 104;
     let mut m = Canvas::new(w, 48, 1);
     for i in 0..w / 64 {
         for (dx, y, n) in [(8, 12, 16), (40, 20, 8)] {
@@ -1244,9 +1244,6 @@ pub fn pack(p: &Place) -> Result<Packed, String> {
     for x in 0..p.width / 8 {
         for y in 0..main_rows as i32 {
             columns.push(id(t.add(p.main.tile(x, y))));
-        }
-        if std::env::var_os("TILE_COST").is_some() && x % 8 == 7 {
-            eprint!("{}:{} ", x * 8 - 56, t.data.len() - scenery);
         }
     }
     let path = t.data.len();

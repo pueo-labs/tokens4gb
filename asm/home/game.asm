@@ -572,6 +572,8 @@ GateTick:
 ; ---- pause ------------------------------------------------------------------
 
 PauseMenu:
+    xor a
+    ldh [hCount], a
     call CaptionDrop
     xor a
     ld [wChoice], a
@@ -1212,7 +1214,7 @@ SongBook:
     ld hl, wSongs
     add hl, de
     ret
-.keys: db "\{ tune  B Back", 0
+.keys: db "Left Right  B Back", 0
 .none
     ld hl, ScriptNoSongs
     jp RunScript

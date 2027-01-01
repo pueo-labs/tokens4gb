@@ -50,6 +50,8 @@ pub struct Player<'a> {
     pub trace: bool,
     /// Picture every so many frames, 0 for none.
     pub every: u64,
+    /// Frames to spend reading before each press of A on words.
+    pub reading: u32,
 }
 
 impl<'a> Player<'a> {
@@ -61,6 +63,7 @@ impl<'a> Player<'a> {
             shots: None,
             trace: false,
             every: 0,
+            reading: 0,
         }
     }
     pub fn byte(&self, name: &str) -> u8 {
@@ -295,6 +298,7 @@ impl Player<'_> {
                 );
                 self.hold(0, 10);
             } else {
+                self.hold(0, self.reading);
                 self.hold(pad::A, 3);
                 self.hold(0, 5);
             }

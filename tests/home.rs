@@ -373,7 +373,9 @@ struct Heard {
 /// Loudness, peak and the number of different notes that lead at some moment.
 fn listen(rate: f64, audio: &[i16]) -> Heard {
     let mono: Vec<f64> = audio
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|s| (s[0] as f64 + s[1] as f64) / 2.0)
         .collect();
     let mean = mono.iter().sum::<f64>() / mono.len().max(1) as f64;

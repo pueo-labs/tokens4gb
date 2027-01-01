@@ -62,7 +62,7 @@ pub fn text(c: &mut Canvas, x: i32, y: i32, s: &str, col: u8) {
         for v in 0..8 {
             for u in 0..8 {
                 if g[v * 2] >> (7 - u) & 1 == 1 {
-                    c.set(x + i as i32 * 8 + u as i32, y + v as i32, col);
+                    c.set(x + i as i32 * 8 + u, y + v as i32, col);
                 }
             }
         }
