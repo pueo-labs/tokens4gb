@@ -276,3 +276,101 @@ impl Player<'_> {
         self.until(900, "the walk", |p| p.byte("wScene") < 6 && p.byte("wFade") == 0);
     }
 }
+
+/// A whole walk: which tune to bring from each place, 1 to 3, or 0 for none.
+#[derive(Clone, Copy, Debug)]
+pub struct Plan {
+    pub tunes: [u8; 6],
+    pub hurry: bool,
+}
+
+impl Player<'_> {
+    fn pick(plan: &Plan, place: usize, tune: u8) -> Choice {
+        if plan.tunes[place] == tune {
+            Choice::Keep
+        } else {
+            Choice::LetGo
+        }
+    }
+
+    /// See everything in the place the walker is standing in, but do not leave.
+    pub fn visit(&mut self, plan: &Plan) {
+        use crate::libretro::pad;
+        let place = self.byte("wScene") as usize;
+        let t = |n| Self::pick(plan, place, n);
+        match place {
+            0 => {
+                self.greet(140, Choice::Keep);
+                self.greet(304, t(2));
+                self.greet(440, t(1));
+                self.sit(648, t(3));
+            }
+            1 => {
+                self.sit(256, t(1));
+                self.greet(430, t(2));
+                self.greet(828, t(3));
+            }
+            2 => {
+                self.sit(256, t(3));
+                // The gate brings the train. Wave at it.
+                self.walk_to(480, false);
+                self.hold(0, 100);
+                self.hold(pad::A, 3);
+                self.talk(t(1));
+                self.greet(645, Choice::Keep);
+                self.greet(724, t(2));
+            }
+            3 => {
+                self.greet(250, t(1));
+                self.greet(487, Choice::Keep);
+                self.greet(624, t(2));
+                self.greet(752, t(3));
+            }
+            4 => {
+                self.greet(276, Choice::Keep);
+                self.greet(548, t(1));
+                self.greet(600, Choice::Keep);
+                self.sit(804, t(3));
+                self.greet(920, t(2));
+            }
+            _ => {
+                self.sit(200, t(3));
+                self.greet(500, t(1));
+            }
+        }
+    }
+
+    /// Everything, from the place the walker is in to the last page and back
+    /// to the title.
+    pub fn walk_home(&mut self, plan: &Plan) {
+        loop {
+            self.visit(plan);
+            if self.byte("wScene") == 5 {
+                break;
+            }
+            self.go_on(plan.hurry);
+        }
+        self.finish();
+    }
+
+    /// Down the jetty, through the song, to the title.
+    pub fn finish(&mut self) {
+        use crate::libretro::pad;
+        for _ in 0..600 {
+            if self.byte("wFrozen") == 1 {
+                break;
+            }
+            self.hold(pad::RIGHT, 1);
+        }
+        self.talk(Choice::Keep);
+        self.until(2000, "the title", |p| p.byte("wScene") == 6 && p.byte("wFade") == 0);
+    }
+
+    /// Straight through the places without stopping for anything.
+    pub fn hurry_home(&mut self) {
+        while self.byte("wScene") != 5 {
+            self.go_on(true);
+        }
+        self.finish();
+    }
+}

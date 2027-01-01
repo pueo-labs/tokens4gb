@@ -34,7 +34,8 @@ struct State {
     format: u32,
     width: usize,
     height: usize,
-    rgb: Vec<u8>,
+    pitch: usize,
+    raw: Vec<u8>,
     audio: Vec<i16>,
     options: HashMap<String, CString>,
     forced: HashMap<String, CString>,
@@ -95,30 +96,30 @@ extern "C" fn video(data: *const c_void, w: u32, h: u32, pitch: usize) {
     if data.is_null() {
         return;
     }
+    // SAFETY: the core owns `pitch * h` bytes for this call. Decoding waits
+    // until somebody looks at the picture.
+    let raw = unsafe { std::slice::from_raw_parts(data as *const u8, pitch * h as usize) };
     with(|s| {
-        (s.width, s.height) = (w as usize, h as usize);
-        s.rgb.clear();
-        for y in 0..s.height {
-            for x in 0..s.width {
-                // SAFETY: the core owns `pitch * h` bytes for this call.
-                let (r, g, b) = unsafe {
-                    let row = (data as *const u8).add(y * pitch);
-                    if s.format == 1 {
-                        let v = (row.add(x * 4) as *const u32).read_unaligned();
-                        (v >> 16, v >> 8, v)
-                    } else {
-                        let v = (row.add(x * 2) as *const u16).read_unaligned() as u32;
-                        if s.format == 2 {
-                            (v >> 11 << 3, (v >> 5 & 63) << 2, (v & 31) << 3)
-                        } else {
-                            ((v >> 10 & 31) << 3, (v >> 5 & 31) << 3, (v & 31) << 3)
-                        }
-                    }
-                };
-                s.rgb.extend([r as u8, g as u8, b as u8]);
-            }
-        }
+        (s.width, s.height, s.pitch) = (w as usize, h as usize, pitch);
+        s.raw.clear();
+        s.raw.extend_from_slice(raw);
     });
+}
+
+impl State {
+    fn rgb(&self, x: usize, y: usize) -> [u32; 3] {
+        let row = &self.raw[y * self.pitch..];
+        if self.format == 1 {
+            let p = &row[x * 4..x * 4 + 4];
+            return [p[2] as u32, p[1] as u32, p[0] as u32];
+        }
+        let v = u16::from_le_bytes([row[x * 2], row[x * 2 + 1]]) as u32;
+        if self.format == 2 {
+            [v >> 11 << 3, (v >> 5 & 63) << 2, (v & 31) << 3]
+        } else {
+            [(v >> 10 & 31) << 3, (v >> 5 & 31) << 3, (v & 31) << 3]
+        }
+    }
 }
 extern "C" fn sample(l: i16, r: i16) {
     with(|s| s.audio.extend([l, r]));
@@ -292,13 +293,15 @@ impl Console {
     /// The picture as 160 by 144 shades, 0 lightest.
     pub fn shades(&self) -> Vec<u8> {
         with(|s| {
-            s.rgb
-                .chunks_exact(3)
-                .map(|p| {
-                    let l = (p[0] as u32 * 3 + p[1] as u32 * 6 + p[2] as u32) / 10;
-                    3 - (l / 64).min(3) as u8
-                })
-                .collect()
+            let mut out = Vec::with_capacity(s.width * s.height);
+            for y in 0..s.height {
+                for x in 0..s.width {
+                    let p = s.rgb(x, y);
+                    let l = (p[0] * 3 + p[1] * 6 + p[2]) / 10;
+                    out.push(3 - (l / 64).min(3) as u8);
+                }
+            }
+            out
         })
     }
     pub fn size(&self) -> (usize, usize) {
