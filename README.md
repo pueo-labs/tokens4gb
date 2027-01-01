@@ -1,10 +1,20 @@
 # Tokens4GB
 
-Assembly language model and agent experiments for Game Boy, with a Rust host toolkit.
+**New work for the original Game Boy, made with everything we know now.**
 
-**Status: authored SM83 prototypes, no language model yet.** Controller replays run in one DMG emulator core from cartridge entry and skip the boot ROM. Walk Home is silent. The optional Low Water cartridge has four-channel music and a small selector with hand-written weights. No generated token, kernel timing, stock boot or hardware pass is claimed. This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+Four shades, four buttons and a screen the size of a matchbox. It went everywhere with us, and it never asked for much. We think it still has things to say.
 
-[Roadmap](ROADMAP.md) · [Hardware budget](docs/hardware-budget.md) · [Model plan](docs/model-plan.md) · [Prior art](docs/prior-art.md)
+Today we can bake a turning 3D scene into a handful of tiles, measure every cycle of a frame, and try a hundred versions of a walk until one feels right. We are also building small minds for it: a companion who waited with you, remembers it, and says so next time. In your pocket, on the machine itself, with nothing to connect to.
+
+We want you to say "wow, I had no idea it could do that", and then to carry it around because you love it.
+
+Tokens4GB is games, apps and the tools to make your own, in assembly for a stock DMG cartridge.
+
+**Where it is today.** Early, and honest about it. Authored SM83 prototypes, no language model yet. Controller replays run in one DMG emulator core from cartridge entry and skip the boot ROM. Walk Home is silent. The optional Low Water cartridge has four-channel music and a small selector with hand-written weights. No generated token, kernel timing, stock boot or hardware pass is claimed.
+
+This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+
+[Roadmap](ROADMAP.md) · [Design guide](docs/design-guide.md) · [Hardware budget](docs/hardware-budget.md) · [Model plan](docs/model-plan.md) · [Prior art](docs/prior-art.md)
 
 ## Walk home
 
