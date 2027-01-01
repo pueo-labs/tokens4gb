@@ -19,7 +19,7 @@ Six more cards are keepsakes for how a walk went: with company, with one place s
 
 The opening letter and the first conversation teach the whole control set. The middle is free. The end is the jetty: the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
-The replay player sees everything in 7 minutes 15 seconds when it presses A at once, and in 8 minutes 37 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
+The replay player sees everything in 7 minutes 18 seconds when it presses A at once, and in 8 minutes 45 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
 
 ## The steps are the instrument
 
