@@ -279,6 +279,17 @@ CopyVideo:
     jr nz, .pair
     ret
 
+; The same from another bank, A.
+CopyFrom:
+    ldh [hTmp], a
+    ldh a, [hBank]
+    push af
+    ldh a, [hTmp]
+    call SetBank
+    call CopyVideo
+    pop af
+    jp SetBank
+
 ; Fill BC bytes at HL in video memory with A.
 FillVideo:
     ld d, a
@@ -367,8 +378,6 @@ BuildLines:
     jp z, .closing
     ; Mirror. Each water line borrows the scroll of the line it reflects, then
     ; sways. The near half sways one step harder.
-    ld d, HIGH(MirrorTable)
-    ld e, 0
     ld a, [wRipple]
     add HIGH(SwayTables)
     ld b, a
@@ -376,9 +385,7 @@ BuildLines:
     ld c, a
     DEF K = 0
     REPT 32
-        ld a, [de]
-        inc e
-        ld l, a
+        ld l, MIRROR_{d:K}
         ld a, [bc]
         add [hl]
         ld l, WATERLINE + K
@@ -403,7 +410,10 @@ BuildLines:
     call nz, BuildRows
     ld a, [wDirtyShade]
     and a
-    call nz, BuildShades
+    jp nz, BuildShades
+    ld a, [wDirtyPaper]
+    and a
+    jp nz, BuildEdge
     ret
 
 ; Foreground rows 14 to 17 of a dry place, written before the rest.
@@ -498,6 +508,22 @@ BuildShades:
     ld e, a
     ld a, [wHourSource + 1]
     ld d, a
+    ld a, h
+    cp HIGH(FadeTables)
+    jr nz, .line
+    ; Full light, as in nearly every frame of a walk: a plain copy.
+    ld h, d
+    ld l, e
+.plain
+    REPT 8
+        ld a, [hli]
+        ld [bc], a
+        inc c
+    ENDR
+    ld a, c
+    cp 144
+    jr c, .plain
+    jr .paper
 .line
     REPT 4
         ld a, [de]
@@ -548,12 +574,78 @@ BuildShades:
     ld c, 144
     ld [bc], a
     ; Objects fade with the scene.
-    ld l, $e0            ; the lightest paint is white, so things glow
+    ; The lightest paint is white, so things glow.
+    ld l, $e0
     ld a, [hl]
     ldh [hLight], a
     ld l, $f9
     ld a, [hl]
     ldh [hLight + 1], a
+    pop af
+    jp SetBank
+
+; Only the paper moved, by four lines a frame at most. Two sets of tables take
+; turns, so eight lines on each side of its edge put this one right.
+BuildEdge:
+    dec a
+    ld [wDirtyPaper], a
+    ld a, [wFlat]        ; one shade all over is always built whole
+    and a
+    ret nz
+    ldh a, [hBank]
+    push af
+    ld a, [wPlaceBank]
+    call SetBank
+    ldh a, [hBack]
+    add 2
+    ld b, a
+    ld a, [wPaperY]
+    sub 8
+    ld c, a
+    ld hl, wHourSource
+    add [hl]
+    ld e, a
+    inc hl
+    ld a, [hl]
+    adc 0
+    ld d, a
+    ld a, [wDusk]
+    ld h, a
+    ld a, [wFade]
+    add h
+    cp 4
+    jr c, .depth
+    ld a, 3
+.depth
+    add HIGH(FadeTables)
+    ld h, a
+    REPT 8
+        ld a, [de]
+        inc de
+        ld l, a
+        ld a, [hl]
+        ld [bc], a
+        inc c
+    ENDR
+    ld a, 144
+    sub c
+    jr z, .done
+    cp 8
+    jr c, .few
+    ld a, 8
+.few
+    ld d, a
+    ld a, [wFade]
+    add HIGH(FadeTables)
+    ld h, a
+    ld l, $e4
+    ld a, [hl]
+.sheet
+    ld [bc], a
+    inc c
+    dec d
+    jr nz, .sheet
+.done
     pop af
     jp SetBank
 

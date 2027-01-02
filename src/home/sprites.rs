@@ -58,6 +58,11 @@ const NOTE: [&str; 9] = [
     "..333...", "..31333.", "..3..33.", "..3...3.", "..3.....", ".33.....", "3333....", "3333....",
     ".33.....",
 ];
+/// The same note lit from inside, for a dark sky.
+const NOTE_LIT: [&str; 11] = [
+    "..3333..", ".311113.", ".3111113", ".3133113", ".313.313", ".313..3.", "3313....", "31113...",
+    "311113..", "31113...", ".333....",
+];
 const LEAF: [&str; 5] = ["...33...", "..3223..", ".32213..", "3223....", ".3......"];
 const SPARK: [&str; 5] = ["..3..", ".313.", "31113", ".313.", "..3.."];
 const SPLASH: [&str; 5] = ["3..3..3.", ".3.1.3..", "..3.3...", "3111113.", ".33333.."];
@@ -388,6 +393,95 @@ const SWING: [&str; 4] = [
     "3333333333333333",
 ];
 
+// A snail with one place still to go, heading west.
+const MOSS: [&str; 10] = [
+    "3...3...........",
+    ".3.3..3333......",
+    ".333.322223.....",
+    "3113322332233...",
+    "3133322322323...",
+    "3111322333323...",
+    "31113222222233..",
+    ".31113333333133.",
+    ".311111111111113",
+    "..3333333333333.",
+];
+const MOSS_STRETCH: [&str; 10] = [
+    "................",
+    "3..3...3333.....",
+    ".33...322223....",
+    "3113.32233223...",
+    "31333322322323..",
+    "31111322333323..",
+    ".31113222222233.",
+    "..3111333333313.",
+    "3111111111111113",
+    ".33333333333333.",
+];
+const DUCK: [&str; 9] = [
+    "..333...........",
+    ".32223..........",
+    "332323..........",
+    "113223.......33.",
+    ".332233333333223",
+    "..3222222222223.",
+    "..3221111122223.",
+    "..322222222233..",
+    "...3333333333...",
+];
+const DUCKLING: [&str; 6] = [
+    ".33.....", "3113....", "33113333", "..311113", "..311113", "...3333.",
+];
+const MOTH: [&str; 7] = [
+    "33....33", "3113.313", ".311331.", "..3333..", ".311311.", ".33..33.", "........",
+];
+/// Two drops in one object: rain should look like rain and cost little.
+const DROP: [&str; 16] = [
+    "......31", "......31", ".....31.", ".....31.", "....31..", "....3...", "........", "........",
+    "........", "..31....", "..31....", ".31.....", ".31.....", "31......", "3.......", "........",
+];
+const FLAKE: [&str; 13] = [
+    ".....33.", "....3113", "....3113", ".....33.", "........", "........", "........", "........",
+    "........", "........", ".33.....", "3113....", ".33.....",
+];
+const FISH: [&str; 9] = [
+    ".......3333.....",
+    ".....3322223....",
+    "....322213223...",
+    "...3222222223...",
+    "..322211111233..",
+    "33221113333.....",
+    "3222333.........",
+    ".3323...........",
+    "..33............",
+];
+/// The other moon: pale bars on the water, each a little adrift.
+const MOON: [&str; 14] = [
+    "......1111......",
+    "................",
+    "...1111111111...",
+    "..11111111111...",
+    "................",
+    ".1111111111111..",
+    "..1111111111111.",
+    "................",
+    "..111111111111..",
+    "...11111111111..",
+    "................",
+    "....11111111....",
+    "................",
+    "......1111......",
+];
+const KEY_LEFT: [&str; 8] = [
+    ".333333.", "31113113", "31133113", "31333333", "31333333", "31133113", "31113113", ".333333.",
+];
+const KEY_UP: [&str; 8] = [
+    ".333333.", "31133113", "31333313", "33333333", "31133113", "31133113", "31133113", ".333333.",
+];
+const KEY_RIGHT: [&str; 8] = [
+    ".333333.", "31131113", "31133113", "33333313", "33333313", "31133113", "31131113", ".333333.",
+];
+
 /// Common objects stay loaded everywhere. The rest load with their place.
 pub const COMMON: &[(&str, &[&str])] = &[
     ("SPR_WICK", &WICK),
@@ -404,19 +498,34 @@ pub const COMMON: &[(&str, &[&str])] = &[
     ("SPR_SITSIGN", &SIT_SIGN),
     ("SPR_METEOR", &METEOR),
     ("SPR_PRESS", &[]),
+    ("SPR_MOSS", &MOSS),
+    ("SPR_MOSS_STRETCH", &MOSS_STRETCH),
+    ("SPR_DUCK", &DUCK),
+    ("SPR_DUCKLING", &DUCKLING),
+    ("SPR_MOTH", &MOTH),
+    ("SPR_DROP", &DROP),
+    ("SPR_FLAKE", &FLAKE),
 ];
+/// A drawing used in two places must have the same spot in both lists.
 pub const PLACES: [&[(&str, &[&str])]; 6] = [
     &[
         ("SPR_HERON_TOP", &[]),
         ("SPR_HERON", &[]),
         ("SPR_STONE", &STONE),
+        ("SPR_FISH", &FISH),
+        ("SPR_MOON", &MOON),
     ],
     &[
         ("SPR_FROG", &FROG),
         ("SPR_FROG_SING", &FROG_SING),
         ("SPR_BOAT", &PAPER_BOAT),
+        ("SPR_KEY_LEFT", &KEY_LEFT),
+        ("SPR_KEY_UP", &KEY_UP),
+        ("SPR_KEY_RIGHT", &KEY_RIGHT),
     ],
     &[
+        ("SPR_HEDGEHOG", &HEDGEHOG),
+        ("SPR_HEDGEHOG_HOP", &HEDGEHOG_HOP),
         ("SPR_MOLE", &MOLE),
         ("SPR_MOLE_WAVE", &MOLE_WAVE),
         ("SPR_LEVER", &LEVER_UP),
@@ -441,7 +550,9 @@ pub const PLACES: [&[(&str, &[&str])]; 6] = [
     &[
         ("SPR_NAN", &NAN),
         ("SPR_NAN_HUM", &NAN_HUM),
+        ("SPR_BOAT", &PAPER_BOAT),
         ("SPR_LANTERN_OUT", &LANTERN_OUT),
+        ("SPR_NOTE_LIT", &NOTE_LIT),
     ],
 ];
 
@@ -463,6 +574,12 @@ fn cell(name: &str, rows: &[&str]) -> Canvas {
     let mut c = Canvas::new(w, 16, 0);
     let y = 16 - rows.len() as i32;
     let x = (w - rows.iter().map(|r| r.len()).max().unwrap() as i32) / 2;
+    // Weather and wings hang in the middle of their cell.
+    let y = if matches!(name, "SPR_MOTH" | "SPR_MOON") {
+        y / 2
+    } else {
+        y
+    };
     c.art(x, y, &rows);
     c
 }
@@ -550,7 +667,11 @@ pub fn sheet() -> Sheet {
         .map(|list| {
             let mut out = Vec::new();
             for (name, rows) in *list {
-                defs.push((name.to_string(), base + out.len() / 16));
+                let at = base + out.len() / 16;
+                match defs.iter().find(|d: &&(String, usize)| d.0 == *name) {
+                    Some(d) => assert_eq!(d.1, at, "{name} moves between places"),
+                    None => defs.push((name.to_string(), at)),
+                }
                 push(&mut out, &cell(name, rows));
             }
             assert!(base + out.len() / 16 <= 128, "object tiles overflow");
@@ -566,8 +687,8 @@ pub fn sheet() -> Sheet {
 
 /// Every cell on one page, for review.
 pub fn contact() -> Canvas {
-    let mut c = Canvas::new(240, 120, 1);
-    c.rect(0, 60, 240, 60, 2);
+    let mut c = Canvas::new(240, 160, 1);
+    c.rect(0, 80, 240, 80, 2);
     let mut cells = turtle();
     cells.extend(COMMON.iter().map(|(n, r)| cell(n, r)));
     cells.extend(
@@ -577,7 +698,7 @@ pub fn contact() -> Canvas {
     );
     for half in 0..2 {
         for (i, s) in cells.iter().enumerate() {
-            let (x, y) = (i as i32 % 15 * 16, i as i32 / 15 * 18 + half * 60 + 2);
+            let (x, y) = (i as i32 % 15 * 16, i as i32 / 15 * 18 + half * 80 + 2);
             for v in 0..s.h {
                 for u in 0..s.w {
                     if s.get(u, v) != 0 {

@@ -275,6 +275,17 @@ LoadPlace:
     ld bc, 36 * 16
     call CopyVideo
 .noSails
+    ; A mill that was hushed stays at rest for the night.
+    ld a, [wScene]
+    cp P_HILL
+    jr nz, .weather
+    ld a, FL_STILL
+    call FlagTest
+    jr z, .weather
+    ld a, 1
+    ld [wSailStill], a
+.weather
+    call WeatherSet
     ; characters
     ld a, [wScene]
     cp 6
@@ -829,7 +840,9 @@ SailTick:
 
 ; Lay an empty track in the hidden rows, then let it roll.
 TrainStart:
-    xor a
+    ld a, [wTrainOn]
+    and a
+    ret nz               ; one train at a time
     ld [wTrain], a
     ld [wTrain + 1], a
     ld [wTrainColumn], a
@@ -945,5 +958,7 @@ INCLUDE "asm/home/sound.asm"
 INCLUDE "asm/home/save.asm"
 INCLUDE "asm/home/game.asm"
 INCLUDE "asm/home/natives.asm"
+INCLUDE "asm/home/tonight.asm"
 INCLUDE "asm/home/story.asm"
+INCLUDE "asm/home/rooms.asm"
 INCLUDE "data.inc"

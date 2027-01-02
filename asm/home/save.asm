@@ -31,20 +31,28 @@ wMet: db
 wFollowed: db
 wIgnored: db
 wSeconds: dw             ; time walked
+wWalkOld:                ; layout 2 ended here. Later fields only follow.
+wSongLifts: ds 8 * 12    ; the steps that go with each of the eight songs
+wDeeds: db               ; last time: bit 0 a boat folded, bit 1 a kite let up
 wKeepEnd:
 DEF KEEP_SIZE EQU wKeepEnd - wKeep
-DEF WALK_SIZE EQU wKeepEnd - wWalk
-ASSERT KEEP_SIZE < 248
+DEF OLD_SIZE EQU wWalkOld - wKeep
+ASSERT KEEP_SIZE + 6 <= 512 && OLD_SIZE == 156
+DEF LAYOUT EQU 3
 wSaveTurn: db            ; sequence of the newest copy
 wSaveState: db           ; 0 fresh cartridge, 1 loaded, 2 written and read back, 3 failed, 4 damaged
 
 SECTION "Save media", SRAM[$a000]
-sCopyA: ds 256
-sCopyB: ds 256
+sOldA: ds 256            ; layout 2, read once and then retired
+sOldB: ds 256
+sCopyA: ds 512
+sCopyB: ds 512
 
 SECTION "Save", ROM0
-; HL = copy. Zero set when its marks and sum are right. Returns A = sequence in C.
+; HL = copy, A = layout version, BC = bytes kept. Zero set when its marks and
+; sum are right. Returns the sequence in C.
 CopyCheck:
+    ld d, a
     ld a, [hli]
     cp "W"
     ret nz
@@ -52,21 +60,21 @@ CopyCheck:
     cp "H"
     ret nz
     ld a, [hli]
-    cp 2                 ; layout version
+    cp d
     ret nz
-    ld c, [hl]
-    ld b, KEEP_SIZE + 1
+    ld a, [hl]
+    ldh [hTmp + 1], a
+    inc bc               ; the sequence is summed too
     ld de, $5a00
 .sum
     ld a, [hli]
-    add e
-    ld e, a
-    ld a, d
-    adc 0
-    rlca
-    ld d, a
-    dec b
+    call SumByte
+    dec bc
+    ld a, b
+    or c
     jr nz, .sum
+    ldh a, [hTmp + 1]
+    ld c, a
     ld a, [hli]
     cp e
     ret nz
@@ -74,57 +82,119 @@ CopyCheck:
     cp d
     ret
 
+; DE = sum so far, A = byte.
+SumByte:
+    add e
+    ld e, a
+    ld a, d
+    adc 0
+    rlca
+    ld d, a
+    ret
+
+NewCheck:
+    ld a, LAYOUT
+    ld bc, KEEP_SIZE
+    jr CopyCheck
+OldCheck:
+    ld a, 2
+    ld bc, OLD_SIZE
+    jr CopyCheck
+
+; B, C = sequences of two good copies, A and B. Carry when B is the newer.
+Newer:
+    ld a, c
+    sub b
+    dec a
+    add a                ; newer by 1 to 128
+    ccf
+    ret
+
 SaveLoad:
     ld a, $0a
     ld [RamGate], a
     xor a
     ld [RamBank], a
-    ld b, a
-    ld hl, sCopyB
-    call CopyCheck
-    ld a, c
-    ldh [hTmp], a
-    ld a, 0
-    jr nz, .noB
-    inc a
-.noB
-    ldh [hTmp + 1], a
     ld hl, sCopyA
-    call CopyCheck
-    jr nz, .tryB
-    ; A is good. Use B only when B is good and newer.
-    ldh a, [hTmp + 1]
-    and a
-    ld hl, sCopyA
-    jr z, .use
-    ldh a, [hTmp]
-    sub c
-    dec a
-    bit 7, a
-    jr nz, .use
-    ldh a, [hTmp]
-    ld c, a
+    call NewCheck
+    jr nz, .notA
+    push bc
     ld hl, sCopyB
+    call NewCheck
+    pop de
+    ld hl, sCopyA
+    jr nz, .useE
+    ld b, e
+    call Newer
+    jr nc, .useE
+    ld hl, sCopyB
+    jr .useC
+.useE
+    ld c, e
+.useC
+    ld de, KEEP_SIZE
     jr .use
-.tryB
-    ldh a, [hTmp + 1]
-    and a
-    jr z, .fresh
-    ldh a, [hTmp]
-    ld c, a
+.notA
     ld hl, sCopyB
+    call NewCheck
+    ld hl, sCopyB
+    jr z, .useC
+    ; A cartridge from before the third layout. What it lacks stays zero.
+    ld hl, sOldA
+    call OldCheck
+    jr nz, .notOldA
+    push bc
+    ld hl, sOldB
+    call OldCheck
+    pop de
+    ld hl, sOldA
+    jr nz, .oldE
+    ld b, e
+    call Newer
+    jr nc, .oldE
+    ld hl, sOldB
+    jr .oldC
+.oldE
+    ld c, e
+.oldC
+    ld de, OLD_SIZE
+    jr .use
+.notOldA
+    ld hl, sOldB
+    call OldCheck
+    ld hl, sOldB
+    jr z, .oldC
+    ; No good copy. Was there ever one?
+    ld hl, sCopyA + 1
+    ld b, LAYOUT
+    call .ours
+    ld hl, sCopyB + 1
+    call nz, .ours
+    ld b, 2
+    ld hl, sOldA + 1
+    call nz, .ours
+    ld hl, sOldB + 1
+    call nz, .ours
+    jr nz, .shut
+    ld a, 4
+    ld [wSaveState], a
+    jr .shut
+; HL = copy, C = sequence, DE = bytes
 .use
     ld a, c
     ld [wSaveTurn], a
-    ld de, 4
-    add hl, de
+    ld bc, 4
+    add hl, bc
+    ld b, d
+    ld c, e
     ld de, wKeep
-    ld b, KEEP_SIZE
 .copy
     ld a, [hli]
     ld [de], a
     inc de
-    dec b
+    dec bc
+    ld a, b
+    or c
     jr nz, .copy
     ld a, 1
     ld [wSaveState], a
@@ -132,22 +202,12 @@ SaveLoad:
     xor a
     ld [RamGate], a
     ret
-; No good copy. Was there ever one?
-.fresh
-    ld hl, sCopyA + 1
-    call .ours
-    ld hl, sCopyB + 1
-    call nz, .ours
-    jr nz, .shut
-    ld a, 4
-    ld [wSaveState], a
-    jr .shut
 .ours
     ld a, [hli]
     cp "H"
     ret nz
     ld a, [hl]
-    cp 2
+    cp b
     ret
 
 ; Write the older copy, then read it back.
@@ -170,40 +230,45 @@ SaveStore:
     ld [hli], a
     ld [hl], "H"
     inc hl
-    ld a, 2
+    ld a, LAYOUT
     ld [hli], a
     ld a, [wSaveTurn]
     ld [hli], a
     ld de, $5a00
-    add e
-    ld e, a
-    ld a, d
-    adc 0
-    rlca
-    ld d, a
+    call SumByte
     ld bc, wKeep
 .byte
     ld a, [bc]
     inc bc
     ld [hli], a
-    add e
-    ld e, a
-    ld a, d
-    adc 0
-    rlca
-    ld d, a
+    call SumByte
     ld a, c
     cp LOW(wKeepEnd)
+    jr nz, .byte
+    ld a, b
+    cp HIGH(wKeepEnd)
     jr nz, .byte
     ld a, e
     ld [hli], a
     ld [hl], d
     pop hl
+    push hl
     ld [hl], "W"
-    call CopyCheck
+    call NewCheck
+    pop hl
+    ld a, 3
+    jr nz, .state
+    ; Once both new copies hold, an old layout has nothing left to offer.
+    ld a, h
+    xor HIGH(sCopyA) ^ HIGH(sCopyB)
+    ld h, a
+    call NewCheck
+    jr nz, .written
+    xor a
+    ld [sOldA], a
+    ld [sOldB], a
+.written
     ld a, 2
-    jr z, .state
-    inc a
 .state
     ld [wSaveState], a
     xor a

@@ -315,6 +315,20 @@ pub fn assembly() -> Result<String, String> {
         phrases += &format!("    dw Phrase_{i}\n");
         body += &format!("Phrase_{i}:\n{}    db $e5\n", bytes(&v));
     }
+    // The chord under each eighth of the song, an octave above where it is
+    // played. This is what a lifted step sings there.
+    let arp = SONGS.iter().find(|s| s.id == "SONG_HOME").unwrap().parts[1];
+    let arp = &arp[arp.find("@2").unwrap()..arp.rfind("@3").unwrap()];
+    // Past its voice, to the plain notes.
+    let (v, n) = compile(&arp[2..], 1)?;
+    let steps: Vec<u8> = v.iter().filter(|n| **n < REST).map(|n| n + 12).collect();
+    if n != PHRASE * 6 || steps.len() != 96 {
+        return Err(format!(
+            "{} steps in {n} ticks of the last song",
+            steps.len()
+        ));
+    }
+    phrases += &format!("HomeSteps:\n{}", bytes(&steps));
     let mut freq = String::from("NoteTable:\n");
     for n in 0..REST as i32 {
         let f = 440.0 * 2f64.powf((n - 33) as f64 / 12.0);

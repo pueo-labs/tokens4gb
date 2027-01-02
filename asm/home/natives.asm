@@ -10,478 +10,8 @@ wRopeFlip: db
 wRopeThird: db           ; pixels each piece leans
 wRopePiece: db
 
-SECTION "Natives", ROM0
-Good:
-    xor a
-    ld [wResult], a
-    ret
-Missed:
-    ld a, 1
-    ld [wResult], a
-    ret
-
-; Throw a flat stone. Hold for strength. Three skips or more is a good one.
-SkipStones:
-    xor a
-    ld [wSkips], a
-.ready
-    call WorldFrame
-    ldh a, [hNew]
-    bit PadB, a
-    jr nz, Missed
-    bit PadA, a
-    jr z, .ready
-    xor a
-    ld [wFace], a
-    ld a, SPR_UP
-    ld [wPoseFrame], a
-    ld c, 0
-.lean
-    push bc
-    call WorldFrame
-    pop bc
-    ldh a, [hHeld]
-    bit PadA, a
-    jr z, .throw
-    ld a, c
-    cp 40
-    jr nc, .lean
-    inc c
-    jr nz, .lean
-.throw
-    ; loss per touch: 18 for a flick, 2 for a full lean
-    srl c
-    ld a, 22
-    sub c
-    ld [wSkipLoss], a
-    ld a, SPR_STAND
-    ld [wPoseFrame], a
-    ld hl, wTemp
-    ld a, SPR_STONE + 1
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, [wX]
-    add 8
-    ld [hli], a
-    ld a, [wX + 1]
-    adc 0
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld a, [wY]
-    sub 20
-    ld [hli], a
-    ld a, 17
-    ld [hli], a
-    ld a, -14
-    ld [hli], a
-    ld a, 12
-    ld [hli], a
-    ld a, 120
-    ld [hli], a
-    ld [hl], F_SKIM
-    call SpawnEffect
-    ld a, SFX_RUSTLE
-    call SoundEffect
-.fly
-    call WorldFrame
-    call EffectsBusy
-    jr nz, .fly
-    ld c, 30
-    call WaitFrames
-    ld a, [wSkips]
-    cp 3
-    jp c, Missed
-    jp Good
-
-; Zero clear while any effect is alive.
-EffectsBusy:
-    ld hl, wFx
-    ld de, FX_SIZE
-    ld b, FX_COUNT
-.each
-    ld a, [hl]
-    and a
-    ret nz
-    add hl, de
-    dec b
-    jr nz, .each
-    ret
-
-WickMissing:
-    ld a, [wMet]
-    and a
-    jp nz, Missed
-    jp Good
-
-; Wick arrives. Fails when already travelling together.
-WickJoins:
-    ld a, [wMet]
-    and a
-    jp nz, Missed
-    ld a, [wX + 1]
-    cp 3
-    ld a, 1
-    jr c, .how
-    inc a
-.how
-    ld [wMet], a
-    call CompanionArrive
-    ld a, [wX]
-    add 90
-    ld [wWickX], a
-    ld a, [wX + 1]
-    adc 0
-    ld [wWickX + 1], a
-    xor a
-    ld [wWickHome], a
-    ld a, 100
-    ld [wWickGlow], a
-    ld a, SFX_TWINKLE
-    call SoundEffect
-    ld c, 70
-    call WaitFrames
-    jp Good
-
-; A = 0 low, 1 middle, 2 high. Sings it over the head at wSpeakX or the walker.
-FrogNote:
-    push de
-    ld e, a
-    add SFX_FROG_LOW
-    call SoundEffect
-    ld a, e
-    add a
-    add a
-    add a
-    add e
-    ld e, a
-    ld a, 86
-    sub e
-    ld [wTemp + 6], a
-    ld hl, wTemp
-    ld a, SPR_NOTE + 1
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ldh a, [hTmp + 2]
-    ld [hli], a
-    ldh a, [hTmp + 3]
-    ld [hli], a
-    xor a
-    ld [hli], a
-    inc hl
-    ld [hli], a
-    ld a, -5
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld a, 12
-    ld [hli], a
-    ld [hl], 0
-    call SpawnEffect
-    pop de
-    ret
-
-FrogChoir:
-    ld a, 2
-    ld [wGameRound], a
-    ld hl, wGame
-    ld c, 4
-.compose
-    push bc
-    push hl
-    call Random
-    pop hl
-    pop bc
-.third
-    cp 3
-    jr c, .note
-    sub 3
-    jr .third
-.note
-    ld [hli], a
-    dec c
-    jr nz, .compose
-.round
-    xor a
-    ld [wGamePhase], a
-    ld hl, TextListen
-    call CaptionShow
-    ld c, 40
-    call WaitFrames
-    xor a
-    ld [wGameAt], a
-.sing
-    ld a, [wSpeakX]
-    ldh [hTmp + 2], a
-    ld a, [wSpeakX + 1]
-    ldh [hTmp + 3], a
-    call GameNote
-    call FrogNote
-    ld c, 30
-    call WaitFrames
-    ld hl, wGameAt
-    inc [hl]
-    ld a, [wGameRound]
-    cp [hl]
-    jr nz, .sing
-    ld hl, TextSing
-    call CaptionShow
-    xor a
-    ld [wGameAt], a
-    inc a
-    ld [wGamePhase], a
-.answer
-    call WorldFrame
-    ldh a, [hNew]
-    bit PadB, a
-    jp nz, Missed
-    ld b, 0
-    bit PadLeft, a
-    jr nz, .heard
-    inc b
-    bit PadUp, a
-    jr nz, .heard
-    inc b
-    bit PadRight, a
-    jr z, .answer
-.heard
-    push bc
-    ld a, [wX]
-    ldh [hTmp + 2], a
-    ld a, [wX + 1]
-    ldh [hTmp + 3], a
-    ld a, b
-    call FrogNote
-    pop bc
-    call GameNote
-    cp b
-    jr nz, .wrong
-    ld c, 10
-    call WaitFrames
-    ld hl, wGameAt
-    inc [hl]
-    ld a, [wGameRound]
-    cp [hl]
-    jr nz, .answer
-    ld c, 30
-    call WaitFrames
-    ld hl, wGameRound
-    inc [hl]
-    ld a, [hl]
-    cp 5
-    jp c, .round
-    ld a, SFX_CARD
-    call SoundEffect
-    ld c, 30
-    call WaitFrames
-    jp Good
-.wrong
-    ld c, 12
-    call WaitFrames
-    ld a, SFX_WRONG
-    call SoundEffect
-    ld c, 20
-    call WaitFrames
-    jp Missed
-GameNote:
-    ld a, [wGameAt]
-    ld e, a
-    ld d, 0
-    ld hl, wGame
-    add hl, de
-    ld a, [hl]
-    ret
-TextListen: db "Listen...", 10, 0
-TextSing: db "Now you", 10, "Left  Up  Right", 0
-
-; Three bells at uneven times. A must land after the third, within a second.
-SignalBells:
-    ld hl, TextBells
-    call CaptionShow
-    ld d, 3
-.bell
-    push de
-    ld a, d
-    ld [wGame], a        ; bells still to come
-    call Random
-    and 63
-    add 45
-    ld c, a
-    call .listen
-    pop de
-    jr c, .early
-    push de
-    ld a, SFX_BELL
-    call SoundEffect
-    ld a, 30
-    ld [wWickGlow], a
-    pop de
-    dec d
-    jr nz, .bell
-    xor a
-    ld [wGame], a
-    ld c, 60
-    call .listen
-    jp nc, Missed
-    jp Good
-.early
-    ld a, SFX_WRONG
-    call SoundEffect
-    jp Missed
-.listen                  ; C frames, carry when A was pressed
-    push bc
-    call WorldFrame
-    pop bc
-    ldh a, [hNew]
-    rra
-    ret c
-    dec c
-    jr nz, .listen
-    and a
-    ret
-TextBells: db "Listen for three", 10, "bells, then A", 0
-
-ShakeTree:
-    ld c, 5
-.push
-    push bc
-.wait
-    call WorldFrame
-    ldh a, [hNew]
-    bit PadA, a
-    jr z, .wait
-    ld a, SFX_RUSTLE
-    call SoundEffect
-    ld a, SPR_STEP1
-    ld [wPoseFrame], a
-    pop bc
-    push bc
-    ld hl, .drops - 1
-    ld b, 0
-    add hl, bc
-    ld b, [hl]
-    ld hl, wTemp
-    ld a, SPR_APPLE + 1
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, [wSpeakX]
-    add b
-    ld [hli], a
-    ld a, [wSpeakX + 1]
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld a, 62
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, 10
-    ld [hli], a
-    ld a, 11
-    ld [hli], a
-    ld [hl], 0
-    call SpawnEffect
-    ld c, 22
-    call WaitFrames
-    ld a, SFX_THUD
-    call SoundEffect
-    ld a, SPR_STAND
-    ld [wPoseFrame], a
-    ld c, 8
-    call WaitFrames
-    pop bc
-    dec c
-    jr nz, .push
-    jp Good
-.drops: db 2, 14, -14, 8, -6
-
-; ---- the swing --------------------------------------------------------------
-
-SwingRide:
-    ld a, 1
-    ld [wSwingOn], a
-    ld [wHideWalker], a
-    ld [wSwingLevel], a
-    xor a
-    ld [wSwingPhase], a
-    ld [wGame], a        ; misses
-    ld [wGame + 1], a    ; passes without a push
-.ride
-    call WorldFrame
-    ld hl, wSwingPhase
-    ld a, [hl]
-    add 3
-    ld [hl], a
-    ldh a, [hNew]
-    bit PadB, a
-    jr nz, .off
-    bit PadA, a
-    jr z, .glide
-    xor a
-    ld [wGame + 1], a
-    ld a, [wSwingPhase]
-    add 24
-    and 127
-    cp 48
-    jr nc, .miss
-    ld hl, wSwingLevel
-    inc [hl]
-    ld a, SFX_LIGHT
-    call SoundEffect
-    ld a, [wSwingLevel]
-    cp 6
-    jr nz, .ride
-    ; Two full swings at the top.
-    ld c, 170
-.soar
-    push bc
-    call WorldFrame
-    ld hl, wSwingPhase
-    ld a, [hl]
-    add 3
-    ld [hl], a
-    pop bc
-    dec c
-    jr nz, .soar
-    call .down
-    jp Good
-.miss
-    ld a, SFX_CREAK
-    call SoundEffect
-    ld hl, wSwingLevel
-    dec [hl]
-    jr nz, .ride
-.off
-    call .down
-    jp Missed
-.glide
-    ; Coasting for long enough ends the ride.
-    ld a, [wSwingPhase]
-    cp 3
-    jr nc, .ride
-    ld hl, wGame + 1
-    inc [hl]
-    ld a, [hl]
-    cp 8
-    jr c, .ride
-    jr .off
-.down
-    xor a
-    ld [wSwingOn], a
-    ld [wSwingLevel], a
-    ld [wSwingOff], a
-    ld [wHideWalker], a
-    ld a, SPR_STAND
-    ld [wPoseFrame], a
-    ret
-
+; The swing is part of the orchard whenever it is in sight.
+SECTION "Swing", ROM0
 DEF SWING_X EQU 752
 DrawSwing:
     ; reach = sine * level / 16
@@ -652,28 +182,555 @@ DrawSwing:
     inc c
     jr .each
 
+; Everything else here runs from the story and has a bank to itself. Data that
+; lives elsewhere is reached through routines in fixed memory.
+SECTION "Natives", ROMX
+Good:
+    xor a
+    ld [wResult], a
+    ret
+Missed:
+    ld a, 1
+    ld [wResult], a
+    ret
+
+; Throw a flat stone. Hold for strength. Three skips or more is a good one.
+SkipStones:
+    xor a
+    ld [wSkips], a
+.ready
+    call WorldFrame
+    ldh a, [hNew]
+    bit PadB, a
+    jr nz, Missed
+    bit PadA, a
+    jr z, .ready
+    xor a
+    ld [wFace], a
+    ld a, SPR_UP
+    ld [wPoseFrame], a
+    ld c, 0
+.lean
+    push bc
+    call WorldFrame
+    pop bc
+    ldh a, [hHeld]
+    bit PadA, a
+    jr z, .throw
+    ld a, c
+    cp 40
+    jr nc, .lean
+    inc c
+    jr nz, .lean
+.throw
+    ; loss per touch: 18 for a flick, 2 for a full lean
+    srl c
+    ld a, 22
+    sub c
+    ld [wSkipLoss], a
+    ld a, SPR_STAND
+    ld [wPoseFrame], a
+    ld hl, wTemp
+    ld a, SPR_STONE + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, [wX]
+    add 8
+    ld [hli], a
+    ld a, [wX + 1]
+    adc 0
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, [wY]
+    sub 20
+    ld [hli], a
+    ld a, 17
+    ld [hli], a
+    ld a, -14
+    ld [hli], a
+    ld a, 12
+    ld [hli], a
+    ld a, 120
+    ld [hli], a
+    ld [hl], F_SKIM
+    call SpawnEffect
+    ld a, SFX_RUSTLE
+    call SoundEffect
+.fly
+    call WorldFrame
+    call EffectsBusy
+    jr nz, .fly
+    ld c, 30
+    call WaitFrames
+    ld a, [wSkips]
+    cp 3
+    jp c, Missed
+    jp Good
+
+; Zero clear while any effect is alive.
+EffectsBusy:
+    ld hl, wFx
+    ld de, FX_SIZE
+    ld b, FX_COUNT
+.each
+    ld a, [hl]
+    and a
+    ret nz
+    add hl, de
+    dec b
+    jr nz, .each
+    ret
+
+WickMissing:
+    ld a, [wMet]
+    and a
+    jp nz, Missed
+    jp Good
+
+; Wick arrives. Fails when already travelling together.
+WickJoins:
+    ld a, [wMet]
+    and a
+    jp nz, Missed
+    ld a, [wX + 1]
+    cp 3
+    ld a, 1
+    jr c, .how
+    inc a
+.how
+    ld [wMet], a
+    call CompanionArrive
+    ld a, [wX]
+    add 90
+    ld [wWickX], a
+    ld a, [wX + 1]
+    adc 0
+    ld [wWickX + 1], a
+    xor a
+    ld [wWickHome], a
+    ld a, 100
+    ld [wWickGlow], a
+    ld a, SFX_TWINKLE
+    call SoundEffect
+    ld c, 70
+    call WaitFrames
+    jp Good
+
+; The choir can be read as well as heard. Each note has its own place in the
+; air over the log: low to the left, middle above, high to the right, with the
+; button that sings it drawn there.
+; A = 0 low, 1 middle, 2 high. Sings it.
+FrogNote:
+    push de
+    ld e, a
+    add SFX_FROG_LOW
+    call SoundEffect
+    ld d, SPR_NOTE + 1
+    ld bc, $f00a         ; sixteen lines above the button, for twenty frames
+    call FrogMark
+    pop de
+    ret
+; E = note, D = tile plus one, C = life, B = lines further down.
+FrogMark:
+    ld hl, wTemp
+    ld a, d
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    push hl
+    ld d, 0
+    ld hl, .spots
+    add hl, de
+    add hl, de
+    add hl, de
+    ld a, [hli]
+    ldh [hTmp + 2], a
+    ld a, [hli]
+    ldh [hTmp + 3], a
+    ld d, [hl]
+    pop hl
+    ld a, [wSpeakX]
+    ld e, a
+    ldh a, [hTmp + 2]
+    add e
+    ld [hli], a
+    ld a, [wSpeakX + 1]
+    ld e, a
+    ldh a, [hTmp + 3]
+    adc e
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, d
+    add b
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+    ld a, c
+    ld [hli], a
+    ld [hl], 0
+    jp SpawnEffect
+.spots
+    dw -26
+    db 68
+    dw 0
+    db 52
+    dw 26
+    db 36
+
+FrogChoir:
+    ld a, 2
+    ld [wGameRound], a
+    ld hl, wGame
+    ld c, 4
+.compose
+    push bc
+    push hl
+    call Random
+    pop hl
+    pop bc
+.third
+    cp 3
+    jr c, .note
+    sub 3
+    jr .third
+.note
+    ld [hli], a
+    dec c
+    jr nz, .compose
+    ld e, 2
+.button
+    push de
+    ld a, e
+    add a
+    add SPR_KEY_LEFT + 1
+    ld d, a
+    ld bc, 0
+    call FrogMark
+    pop de
+    dec e
+    bit 7, e
+    jr z, .button
+.round
+    xor a
+    ld [wGamePhase], a
+    ld hl, TextListen
+    call CaptionShow
+    ld c, 40
+    call WaitFrames
+    xor a
+    ld [wGameAt], a
+.sing
+    call GameNote
+    call FrogNote
+    ld c, 30
+    call WaitFrames
+    ld hl, wGameAt
+    inc [hl]
+    ld a, [wGameRound]
+    cp [hl]
+    jr nz, .sing
+    ld hl, TextSing
+    call CaptionShow
+    xor a
+    ld [wGameAt], a
+    inc a
+    ld [wGamePhase], a
+.answer
+    call WorldFrame
+    ldh a, [hNew]
+    bit PadB, a
+    jr nz, .leave
+    ld b, 0
+    bit PadLeft, a
+    jr nz, .heard
+    inc b
+    bit PadUp, a
+    jr nz, .heard
+    inc b
+    bit PadRight, a
+    jr z, .answer
+.heard
+    push bc
+    ld a, b
+    call FrogNote
+    pop bc
+    call GameNote
+    cp b
+    jr nz, .wrong
+    ld c, 10
+    call WaitFrames
+    ld hl, wGameAt
+    inc [hl]
+    ld a, [wGameRound]
+    cp [hl]
+    jr nz, .answer
+    ld c, 30
+    call WaitFrames
+    ld hl, wGameRound
+    inc [hl]
+    ld a, [hl]
+    cp 5
+    jp c, .round
+    ld a, SFX_CARD
+    call SoundEffect
+    ld c, 30
+    call WaitFrames
+    call ClearEffects
+    jp Good
+.wrong
+    ld c, 12
+    call WaitFrames
+    ld a, SFX_WRONG
+    call SoundEffect
+    ld c, 20
+    call WaitFrames
+.leave
+    call ClearEffects
+    jp Missed
+GameNote:
+    ld a, [wGameAt]
+    ld e, a
+    ld d, 0
+    ld hl, wGame
+    add hl, de
+    ld a, [hl]
+    ret
+TextListen: db "Listen and watch", 10, 0
+TextSing: db "Now you sing it", 10, "Left   Up   Right", 0
+
+; Three bells at uneven times. A must land after the third, within a second.
+; Too early is 1 and too late is 2, because they need different advice.
+SignalBells:
+    ld hl, TextBells
+    call CaptionShow
+    ld d, 3
+.bell
+    push de
+    ld a, d
+    ld [wGame], a        ; bells still to come
+    call Random
+    and 63
+    add 45
+    ld c, a
+    call .listen
+    pop de
+    jr c, .early
+    push de
+    ld a, SFX_BELL
+    call SoundEffect
+    ld a, 30
+    ld [wWickGlow], a
+    pop de
+    dec d
+    jr nz, .bell
+    xor a
+    ld [wGame], a
+    ld c, 60
+    call .listen
+    jp c, Good
+    ld a, 2
+    ld [wResult], a
+    ret
+.early
+    ld a, SFX_WRONG
+    call SoundEffect
+    jp Missed
+.listen                  ; C frames, carry when A was pressed
+    push bc
+    call WorldFrame
+    pop bc
+    ldh a, [hNew]
+    rra
+    ret c
+    dec c
+    jr nz, .listen
+    and a
+    ret
+TextBells: db "Listen for three", 10, "bells, then A", 0
+
+; Every press counts, however fast they come.
+ShakeTree:
+    ld c, 5
+    xor a
+    ld [wGame], a        ; frames until the last apple lands
+.wait
+    push bc
+    call WorldFrame
+    pop bc
+    ld hl, wGame
+    ld a, [hl]
+    and a
+    jr z, .still
+    dec [hl]
+    ld a, SFX_THUD
+    call z, SoundEffect
+    ld a, [hl]
+    cp 15
+    ld a, SPR_STEP1
+    jr nc, .lean
+.still
+    ld a, SPR_STAND
+.lean
+    ld [wPoseFrame], a
+    ld a, c
+    and a
+    jr z, .falling
+    ldh a, [hNew]
+    bit PadA, a
+    jr z, .wait
+    ld [hl], 24
+    ld a, SFX_RUSTLE
+    call SoundEffect
+    push bc
+    ld hl, .drops - 1
+    ld b, 0
+    add hl, bc
+    ld b, [hl]
+    ld hl, wTemp
+    ld a, SPR_APPLE + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, b
+    rla
+    sbc a
+    ld c, a
+    ld a, [wSpeakX]
+    add b
+    ld [hli], a
+    ld a, [wSpeakX + 1]
+    adc c
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, 62
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, 10
+    ld [hli], a
+    ld a, 11
+    ld [hli], a
+    ld [hl], 0
+    call SpawnEffect
+    pop bc
+    dec c
+    jr .wait
+.falling
+    ld a, [hl]
+    and a
+    jr nz, .wait
+    jp Good
+.drops: db 2, 14, -14, 8, -6
+
+; ---- the swing --------------------------------------------------------------
+
+SwingRide:
+    ld a, 1
+    ld [wSwingOn], a
+    ld [wHideWalker], a
+    ld [wSwingLevel], a
+    xor a
+    ld [wSwingPhase], a
+    ld [wGame], a        ; misses
+    ld [wGame + 1], a    ; passes without a push
+.ride
+    call WorldFrame
+    ld hl, wSwingPhase
+    ld a, [hl]
+    add 3
+    ld [hl], a
+    ldh a, [hNew]
+    bit PadB, a
+    jr nz, .off
+    bit PadA, a
+    jr z, .glide
+    xor a
+    ld [wGame + 1], a
+    ld a, [wSwingPhase]
+    add 24
+    and 127
+    cp 48
+    jr nc, .miss
+    ld hl, wSwingLevel
+    inc [hl]
+    ld a, SFX_LIGHT
+    call SoundEffect
+    ld a, [wSwingLevel]
+    cp 6
+    jr nz, .ride
+    ; Two full swings at the top.
+    ld c, 170
+.soar
+    push bc
+    call WorldFrame
+    ld hl, wSwingPhase
+    ld a, [hl]
+    add 3
+    ld [hl], a
+    pop bc
+    dec c
+    jr nz, .soar
+    call .down
+    jp Good
+.miss
+    ld a, SFX_CREAK
+    call SoundEffect
+    ld hl, wSwingLevel
+    dec [hl]
+    jr nz, .ride
+.off
+    call .down
+    jp Missed
+.glide
+    ; Coasting for long enough ends the ride.
+    ld a, [wSwingPhase]
+    cp 3
+    jr nc, .ride
+    ld hl, wGame + 1
+    inc [hl]
+    ld a, [hl]
+    cp 8
+    jr c, .ride
+    jr .off
+.down
+    xor a
+    ld [wSwingOn], a
+    ld [wSwingLevel], a
+    ld [wSwingOff], a
+    ld [wHideWalker], a
+    ld a, SPR_STAND
+    ld [wPoseFrame], a
+    ret
+
 ; ---- the telescope ------------------------------------------------------------
 
 StarSearch:
     call LeaveWorld
     call FlatScreen
-    ldh a, [hBank]
-    push af
-    ld a, BANK(SkyTiles)
-    call SetBank
     ld de, SkyTiles
     ld hl, $9000
     ld bc, 128 * 16
-    call CopyVideo
+    ld a, BANK(SkyTiles)
+    call CopyFrom
     ld hl, $8e00
     ld bc, 32 * 16
-    call CopyVideo
+    ld a, BANK(SkyTiles)
+    call CopyFrom
     ld de, SkyMap
     ld hl, MapBack
     ld bc, 1024
-    call CopyVideo
-    pop af
-    call SetBank
+    ld a, BANK(SkyMap)
+    call CopyFrom
     ld a, $7c            ; lines between the stars are invisible
     ld [wFlatShade], a
     call MarkShades
@@ -702,6 +759,7 @@ StarSearch:
     call CaptionShow
     xor a
     ld [wGame + 1], a    ; frames on target
+    ld [wGame + 2], a    ; time without advice
     ld a, [wGame]
     add a
     ld e, a
@@ -722,11 +780,26 @@ StarSearch:
     call CaptionTick
     ldh a, [hNew]
     bit PadB, a
-    jr nz, .leave
+    jp nz, .leave
+    bit PadA, a
+    jr nz, .ask
+    ldh a, [hFrame]
+    and a
+    jr nz, .steer
+    ; Quill cannot watch this for long without saying something.
+    ld hl, wGame + 2
+    inc [hl]
+    ld a, [hl]
+    cp 3
+    jr c, .steer
+.ask
+    call .advise
+.steer
     ldh a, [hHeld]
     ld b, a
     and $f0
     call nz, .move
+    ld a, [wGame]
     call .aim
     jr nc, .lost
     ld hl, wGame + 1
@@ -780,9 +853,79 @@ StarSearch:
     ld a, 2
     ld [wDirtyRow], a
     ret
-; Carry when the sight is on the figure.
-.aim
+; Name the figure in the sight if it is another one, or else say which way.
+.advise
+    xor a
+    ld [wGame + 2], a
+    ld e, 4
+.other
+    dec e
+    bit 7, e
+    jr nz, .way
+    push de
+    ld a, e
+    call .aim
+    pop de
+    jr nc, .other
     ld a, [wGame]
+    cp e
+    ret z                ; that is the one: hold still
+    ld hl, SkyOthers
+    ld a, e
+    jr .say
+.way
+    ld a, [wGame]
+    add a
+    ld e, a
+    ld d, 0
+    ld hl, SkyTargets
+    add hl, de
+    ld a, [wRates]
+    add 80
+    ld b, a
+    ld a, [hli]
+    sub b
+    ld b, a              ; signed way to go, the sky being round
+    ld a, [wFlatRow]
+    add 64
+    ld c, a
+    ld a, [hl]
+    sub c
+    ld c, a
+    call .size
+    ld d, a
+    ld a, b
+    call .size
+    cp d
+    ld a, 0
+    jr nc, .across
+    ld a, 2
+    bit 7, c
+    jr .sign
+.across
+    bit 7, b
+.sign
+    jr z, .onward
+    inc a
+.onward
+    ld hl, SkyWays
+.say
+    add a
+    ld e, a
+    ld d, 0
+    add hl, de
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    jp CaptionShow
+.size
+    bit 7, a
+    ret z
+    cpl
+    inc a
+    ret
+; Carry when the sight is on figure A.
+.aim
     add a
     ld e, a
     ld d, 0
@@ -905,7 +1048,9 @@ HushMill:
     ld a, c
     cp 220
     jr nz, .still
-    call .wake
+    ld a, FL_STILL       ; and so it stays, for tonight
+    call FlagSet
+    call SongHere
     jp Good
 .stirred
     ld a, c
@@ -967,11 +1112,19 @@ Finale:
     call WaitFrames
     ld hl, wKept
     call TuneBuild
+    ld a, LOW(wLifts)
+    ld [wHomeLifts], a
+    ld a, HIGH(wLifts)
+    ld [wHomeLifts + 1], a
+    xor a
+    ld [wHomeSang], a
+    ld [wGame + 2], a
     ld a, SONG_HOME
     call SoundPlay
 .play
     call PoseFrame
     call WorldFrame
+    call StepSeen
     ldh a, [hNew]
     bit PadStart, a
     jr nz, .end
@@ -1062,6 +1215,49 @@ Finale:
     ld a, [wTicks + 1]
     sbc h
     ret
+
+; A lifted step has just sounded: draw it in the sky, as far along as it was on
+; the walk and as high as it was sung.
+StepSeen:
+    ld a, [wHomeSang]
+    ld hl, wGame + 2
+    cp [hl]
+    ret z
+    ld [hl], a
+    ld hl, wTemp
+    ld a, SPR_NOTE_LIT + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, [wHomeStep]
+    cp 96
+    jr c, .verse
+    sub 96
+.verse
+    ld b, a
+    srl a
+    add b
+    add 8
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, [wHomeNote]
+    ld b, a
+    ld a, 84
+    sub b
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, -3
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, 26
+    ld [hli], a
+    ld [hl], F_SCREEN | F_MIRROR
+    jp SpawnEffect
 
 ; A = 1 for a world one shade darker. Objects and paper keep their own light.
 Dusk:
@@ -1156,33 +1352,6 @@ Lantern:
     ld [hl], F_MIRROR
     jp SpawnEffect
 
-FallingStar:
-    ld hl, wTemp
-    ld a, SPR_METEOR + 1
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, 150
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, 6
-    ld [hli], a
-    ld a, -46
-    ld [hli], a
-    ld a, 27
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld a, 9
-    ld [hli], a
-    ld [hl], F_SCREEN | F_WIDE
-    call SpawnEffect
-    ld a, SFX_METEOR
-    jp SoundEffect
-
 ; How many places gave a tune. Returns A.
 TunesKept:
     ld hl, wKept
@@ -1237,6 +1406,18 @@ FinaleWords:
     ld hl, NanGaps
 .say
     call SubScript
+    ; Steps sung high were in the song too. She noticed.
+    ld hl, wLifts
+    ld b, 12
+    xor a
+.feet
+    or [hl]
+    inc hl
+    dec b
+    jr nz, .feet
+    and a
+    ld hl, NanFeet
+    call nz, SubScript
     ld hl, NanBoth
     ld a, [wMet]
     and a
@@ -1366,6 +1547,35 @@ WalkRecord:
     dec de
     dec b
     jr nz, .older
+    ld hl, wSongLifts + 7 * 12 - 1
+    ld de, wSongLifts + 8 * 12 - 1
+    ld b, 7 * 12
+.olderLifts
+    ld a, [hld]
+    ld [de], a
+    dec de
+    dec b
+    jr nz, .olderLifts
+    ld hl, wLifts
+    ld de, wSongLifts
+    call .six
+    call .six
+    ; what was set loose tonight will still be about next time
+    ld a, FL_BOAT
+    call FlagTest
+    ld c, 0
+    jr z, .moored
+    inc c
+.moored
+    push bc
+    ld a, FL_KITE
+    call FlagTest
+    pop bc
+    jr z, .tied
+    set 1, c
+.tied
+    ld a, c
+    ld [wDeeds], a
     ld hl, wKept
     ld de, wSongs
     call .six
@@ -1487,42 +1697,22 @@ EndText:
     db "Cards of 24", 10
     db "Good night.", 10
 
-; The hint for the missing card on wPage. The story bank is mapped.
-AlbumHint:
-    ld a, [wPage]
-    cp 18
-    jr nc, .keepsake
-    ld b, 0
-.third
-    cp 3
-    jr c, .place
-    sub 3
-    inc b
-    jr .third
-.place
-    ld a, b
-    jr .show
-.keepsake
-    sub 12
-.show
-    add a
-    ld e, a
-    ld d, 0
-    ld hl, AlbumHints
-    add hl, de
-    ld a, [hli]
-    ld d, [hl]
-    ld e, a
-    ld hl, MapBack + 32 * 5 + 1
-    ld b, 3
-.line
-    push hl
-    call PrintLine
-    pop hl
-    push de
-    ld de, 64
-    add hl, de
-    pop de
-    dec b
-    jr nz, .line
-    ret
+MenuCount: db "Three", 10, "Four", 10, "Five", 10, "Six", 10
+
+; The figures Quill misplaces, one for each night in turn.
+SkyNames: dw .0, .1, .2, .3
+.0: db "Quill lost the", 10, "Turtle. Look about", 0
+.1: db "Tonight the Heron", 10, "has wandered off.", 0
+.2: db "Tonight the Kettle", 10, "is nowhere at all.", 0
+.3: db "Tonight the Boat", 10, "has slipped away.", 0
+SkyFound: db "There. Exactly", 10, "where it is.", 0
+SkyOthers: dw .0, .1, .2, .3
+.0: db "Quill: The Turtle.", 10, "That one behaves.", 0
+.1: db "Quill: The Heron.", 10, "Not lost, sulking.", 0
+.2: db "Quill: The Kettle.", 10, "Always there.", 0
+.3: db "Quill: The Boat.", 10, "Moored as usual.", 0
+SkyWays: dw .0, .1, .2, .3
+.0: db "Quill: Try further", 10, "to the right.", 0
+.1: db "Quill: Try further", 10, "to the left.", 0
+.2: db "Quill: Lower, I", 10, "should think.", 0
+.3: db "Quill: Higher. It", 10, "likes a climb.", 0

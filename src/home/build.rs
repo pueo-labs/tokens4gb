@@ -188,13 +188,24 @@ fn generate(dir: &Path) -> Result<String, String> {
         .map(|i| ((i as f32 / 256.0 * std::f32::consts::TAU).sin() * 64.0).round() as i8 as u8)
         .collect();
     data += &db("SineTable", &sine);
-    data += "SECTION \"Mirror\", ROM0, ALIGN[8]\n";
-    let lines: Vec<u8> = (0..32).map(|k| places::mirror(k) as u8).collect();
+    data += "SECTION \"Mirror\", ROM0\n";
+    for k in 0..32 {
+        writeln!(defs, "DEF MIRROR_{k} EQU {}", places::mirror(k)).unwrap();
+    }
     let rows: Vec<u8> = (0..32)
         .map(|k| (places::mirror(k) - places::WATERLINE - k) as u8)
         .collect();
-    data += &db("MirrorTable", &lines);
     data += &db("MirrorRows", &rows);
+    // For things rather than lines: how far below the waterline to look for
+    // something whose foot is so many lines above it.
+    let depth: Vec<u8> = (0..=places::WATERLINE)
+        .map(|d| {
+            (0..32)
+                .find(|&k| places::mirror(k) < places::WATERLINE - d)
+                .unwrap_or(40) as u8
+        })
+        .collect();
+    data += &db("MirrorDepth", &depth);
     fs::write(dir.join("assets.inc"), defs).map_err(|e| e.to_string())?;
     fs::write(dir.join("data.inc"), data).map_err(|e| e.to_string())?;
     Ok(report)

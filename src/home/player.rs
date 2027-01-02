@@ -183,7 +183,7 @@ impl Player<'_> {
     pub fn go_on(&mut self, hurry: bool) {
         let place = self.byte("wScene");
         self.walk_to(1020, hurry);
-        self.until(600, "the next place", |p| p.byte("wScene") == place + 1);
+        self.until(600, "the next place", |p| p.byte("wScene") != place);
         self.until(600, "the light", |p| p.byte("wFade") == 0);
     }
 
@@ -337,12 +337,23 @@ impl Player<'_> {
         self.hold(0, 30);
         self.hold(pad::START, 4);
         self.hold(0, 40);
+        if self.byte("wFrozen") == 1 {
+            // The cartridge has bad news about the save first.
+            self.talk(Choice::Keep);
+            self.hold(0, 40);
+        }
         if self.byte("wUnderway") == 1 && fresh {
             self.tap(pad::DOWN);
         }
         self.hold(pad::A, 4);
         self.hold(0, 10);
-        self.talk(Choice::Keep);
+        // One page may ask whether to begin again, the next is the letter.
+        for _ in 0..200 {
+            if self.byte("wFrozen") == 1 {
+                self.talk(Choice::Keep);
+            }
+            self.hold(0, 1);
+        }
         self.until(900, "the walk", |p| {
             p.byte("wScene") < 6 && p.byte("wFade") == 0
         });

@@ -65,8 +65,8 @@ impl Kit {
 }
 
 /// Layout version and where the two copies are.
-const LAYOUT: u8 = 2;
-const COPIES: [usize; 2] = [0, 256];
+const LAYOUT: u8 = 3;
+const COPIES: [usize; 2] = [512, 1024];
 
 fn sum(b: &[u8]) -> [u8; 2] {
     b.iter().fold([0, 0x5a], |[e, d], b| {
@@ -169,7 +169,7 @@ fn picture_held(p: &Player, what: &str) -> (u64, u64) {
 /// Every neighbour and thing that answers, by place, as the walker finds them.
 const STOPS: [&[u16]; 6] = [
     &[140, 304, 440, 648],
-    &[256, 430, 828],
+    &[256, 430, 828, 960],
     &[256, 404, 645, 724],
     &[250, 487, 624, 752],
     &[276, 548, 600, 804, 920],
@@ -292,8 +292,9 @@ fn whole_walk(k: &Kit, core: &str) -> Outcome {
     // Known bad: a flipped bit anywhere in both copies is noticed.
     for at in [0, 2, 4, 40, size, size + 5] {
         let mut bad = save.clone();
-        bad[at] ^= 4;
-        bad[256 + at] ^= 4;
+        for copy in COPIES {
+            bad[copy + at] ^= 4;
+        }
         assert!(newest(&bad, size).is_none(), "flip at {at} went unnoticed");
     }
     Pass
@@ -325,10 +326,10 @@ fn buttons_alone_repeat_the_walk(k: &Kit) -> Outcome {
             q.byte("wScene"),
             q.word("wX"),
             q.bytes("wCards", 3),
-            q.c.save()[..512].to_vec(),
+            q.c.save()[..1536].to_vec(),
         )
     };
-    assert_eq!(run(&tape), (1, x, cards, save[..512].to_vec()));
+    assert_eq!(run(&tape), (1, x, cards, save[..1536].to_vec()));
     // Known bad: the same tape with one button never pressed goes elsewhere.
     let bad: Vec<_> = tape.iter().map(|&(b, n)| (b & !pad::A, n)).collect();
     assert_ne!(run(&bad).0, 1, "a tape without A must not start a walk");
@@ -407,26 +408,331 @@ fn power_cut_keeps_the_walk(k: &Kit) -> Outcome {
         "walk on from the reeds with the tune"
     );
     // One copy torn: the other one carries the walk, one save older.
-    let newer = if newest(&save, size).unwrap().as_ptr() == save.as_ptr() {
-        0
-    } else {
-        256
-    };
+    let first = newest(&save, size).unwrap().as_ptr() == save[COPIES[0]..].as_ptr();
+    let (newer, older) = (COPIES[!first as usize], COPIES[first as usize]);
     let mut torn = save.clone();
     torn[newer + 20] ^= 0x10;
     assert_eq!(resume(&torn).1, 1, "the older copy has the tune too");
     // Power gone part way: the cartridge spoils the first byte, writes upward
     // and sets the first byte last. Stop it at many places.
-    for cut in [1, 2, 4, 5, 30, 90, size, size + 5, size + 6] {
+    for cut in [1, 2, 4, 5, 30, 90, 200, size, size + 5, size + 6] {
         let mut half = save.clone();
         half[newer] = 0;
-        half[newer + cut..newer + 256].fill(0xff);
+        half[newer + cut..newer + 512].fill(0xff);
         assert_eq!(resume(&half).1, 1, "a write cut at byte {cut}");
     }
     // Known bad: both torn. It starts clean, and does not pretend.
-    torn[(256 - newer) + 20] ^= 0x10;
+    torn[older + 20] ^= 0x10;
     assert_eq!(told(&torn), 4, "damage is noticed, and the player is told");
     assert_eq!(resume(&torn), (0, 0, 2), "a fresh first walk");
+    Pass
+}
+
+/// Save memory from the layout before this one, as cartridges already hold it.
+fn old_saves_are_carried_over(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let size = k.sym.at("wWalkOld") - k.sym.at("wKeep");
+    let now = k.sym.at("wKeepEnd") - k.sym.at("wKeep");
+    let copy = |turn: u8, walks: u8| {
+        let mut c = vec![0; 4 + size];
+        c[..4].copy_from_slice(&[b'W', b'H', 2, turn]);
+        c[k.field("wAlbum")..][..3].copy_from_slice(&[0x11, 0x22, 3]);
+        c[k.field("wWalks")] = walks;
+        c[k.field("wSongCount")] = 1;
+        c[k.field("wSongs")..][..6].copy_from_slice(&FULL.tunes);
+        c[k.field("wUnderway")] = 1;
+        c[k.field("wAtPlace")] = 3;
+        c[k.field("wKept")..][..3].copy_from_slice(&[1, 0, 2]);
+        let s = sum(&c[3..]);
+        [c, s.to_vec()].concat()
+    };
+    let save = |a: Option<Vec<u8>>, b: Option<Vec<u8>>| {
+        let mut s = vec![0xff; 8192];
+        for (at, c) in [(0, a), (256, b)] {
+            if let Some(c) = c {
+                s[at..at + c.len()].copy_from_slice(&c);
+            }
+        }
+        s
+    };
+    let told = |save: &[u8]| {
+        let mut p = k.player("gambatte", Some(save)).unwrap();
+        p.hold(0, 400);
+        (p.byte("wSaveState"), p.byte("wWalks"))
+    };
+    // The newer of two, whichever way round, and across the turn of the count.
+    for (a, b, want) in [(7, 8, 5), (8, 7, 4), (255, 0, 5), (0, 255, 4)] {
+        let s = save(Some(copy(a, 4)), Some(copy(b, 5)));
+        assert_eq!(told(&s), (1, want), "old copies {a} and {b}");
+    }
+    let old = save(Some(copy(8, 4)), Some(copy(7, 9)));
+    let mut p = k.player("gambatte", Some(&old)).unwrap();
+    p.begin(false);
+    assert_eq!((p.byte("wScene"), p.byte("wWalks")), (3, 4));
+    assert_eq!(p.bytes("wKept", 6), [1, 0, 2, 0, 0, 0]);
+    assert_eq!(p.bytes("wAlbum", 3), [0x11, 0x22, 3]);
+    assert_eq!(p.bytes("wSongs", 6), FULL.tunes);
+    assert!(p.bytes("wSongLifts", 97).iter().all(|b| *b == 0));
+    // One new copy is written. The old ones stay until there are two.
+    let one = p.c.save();
+    assert_eq!(one[..512], old[..512], "an old copy went too soon");
+    assert!(newest(&one, now).is_some());
+    let mut torn = one.clone();
+    for at in COPIES {
+        torn[at + 30] ^= 1;
+    }
+    p.go_on(true);
+    let two = p.c.save();
+    drop(p); // one console at a time
+    assert_eq!(told(&torn), (1, 4), "the old copy steps in");
+    assert_eq!((two[0], two[256]), (0, 0), "retired");
+    assert_eq!(told(&two), (1, 4));
+    // Known bad: spoiled old copies are noticed like new ones.
+    let mut bad = old.clone();
+    bad[40] ^= 1;
+    bad[296] ^= 1;
+    assert_eq!(told(&bad).0, 4);
+    Pass
+}
+
+// ---- what the world does in answer ------------------------------------------
+
+/// A save in the middle of an evening, ready to walk on from.
+fn evening<'a>(k: &'a Kit, place: u8, more: &[(&str, &[u8])]) -> Player<'a> {
+    let at = [place];
+    let mut f: Vec<(&str, &[u8])> = vec![("wUnderway", &[1]), ("wAtPlace", &at)];
+    f.extend(more);
+    let mut p = k.watched("gambatte", Some(&k.save_with(&f))).unwrap();
+    p.begin(false);
+    p
+}
+
+fn things_stay_as_they_were_left(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    // The lever brings a train, and brings another when pulled again.
+    let mut p = evening(k, 2, &[]);
+    p.greet(724, Choice::Keep);
+    assert_eq!(p.byte("wTrainOn"), 1, "no train after the lever");
+    p.until(2000, "the train to pass", |p| p.byte("wTrainOn") == 0);
+    p.greet(724, Choice::Keep);
+    assert_eq!(p.byte("wTrainOn"), 1, "no second train");
+    picture_held(&p, "trains");
+    drop(p);
+    // Too late is not too early.
+    let bells = |wait: bool| {
+        let mut p = evening(k, 2, &[]);
+        p.walk_to(724, false);
+        for _ in 0..400 {
+            if p.in_native("SignalBells") {
+                break;
+            }
+            p.hold(pad::A, 3);
+            p.hold(0, 5);
+        }
+        if !wait {
+            p.hold(0, 4);
+            p.hold(pad::A, 2);
+        }
+        p.until(900, "an answer", |p| !p.in_native("SignalBells"));
+        p.byte("wResult")
+    };
+    assert_eq!((bells(false), bells(true)), (1, 2), "early and late");
+    // The mill is hushed once and stays so, through the card and a power cut.
+    let mut p = evening(k, 4, &[]);
+    p.greet(920, Choice::Keep);
+    let sails = p.byte("wSailFrame");
+    p.walk_to(700, true);
+    p.hold(0, 240);
+    assert_eq!(p.byte("wSailFrame"), sails, "the sails woke up");
+    let save = p.c.save();
+    drop(p);
+    let mut p = k.player("gambatte", Some(&save)).unwrap();
+    p.begin(false);
+    let sails = p.byte("wSailFrame");
+    p.hold(0, 240);
+    assert_eq!(p.byte("wSailFrame"), sails);
+    drop(p);
+    // Known bad: without the hush they turn.
+    let mut p = evening(k, 4, &[]);
+    let sails = p.byte("wSailFrame");
+    p.hold(0, 30);
+    assert_ne!(p.byte("wSailFrame"), sails);
+    Pass
+}
+
+/// The sign among the reeds turns two places round, and both ways lead home.
+fn either_way_leads_home(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let way = |choice| {
+        let mut p = evening(k, 1, &[]);
+        p.walk_to(960, false);
+        p.tap(pad::A);
+        p.hold(0, 200);
+        p.tap(pad::A); // the words are out, now the question
+        p.hold(0, 60);
+        p.tap(choice);
+        p.talk(Choice::Keep);
+        let mut seen = vec![];
+        while p.byte("wScene") != 5 {
+            p.go_on(true);
+            seen.push(p.byte("wScene"));
+        }
+        picture_held(&p, "both ways");
+        seen
+    };
+    assert_eq!(way(pad::A), [2, 3, 4, 5]);
+    assert_eq!(way(pad::B), [3, 2, 4, 5]);
+    Pass
+}
+
+/// A seat lifts the walker, and something small happens before long. Six
+/// things come round before any of them comes back.
+fn sitting_still_is_worth_it(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    for (place, x, high) in [
+        (0, 648, 8),
+        (1, 256, 5),
+        (2, 256, 8),
+        (4, 804, 2),
+        (5, 200, 8),
+    ] {
+        let mut p = evening(k, place, &[("wWalks", &[1]), ("wMet", &[3])]);
+        p.walk_to(x - 16, false);
+        p.hold(pad::DOWN, 4);
+        p.hold(0, 400);
+        while p.byte("wFrozen") == 1 {
+            p.talk(Choice::LetGo);
+        }
+        p.hold(pad::DOWN, 4);
+        p.hold(0, 60);
+        assert_eq!(p.byte("wLift"), high, "the seat in place {place}");
+        assert!(p.word("wX").abs_diff(x) < 9);
+        let (mut bag, mut seen) = (p.byte("wIdleBag"), 0);
+        for _ in 0..9000 {
+            p.hold(0, 1);
+            let now = p.byte("wIdleBag");
+            if now != bag {
+                seen += 1;
+                bag = now;
+            }
+            if bag == 0x3f {
+                break;
+            }
+        }
+        assert_eq!(bag, 0x3f, "only {seen} things in place {place}");
+        p.hold(pad::RIGHT, 20);
+        assert_eq!(p.byte("wLift"), 0);
+        picture_held(&p, "sitting");
+    }
+    Pass
+}
+
+/// The lifted steps go into the last song, and only they do.
+fn steps_join_the_song(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let sung = |lifts: [u8; 12]| {
+        let mut p = evening(k, 5, &[("wLifts", &lifts), ("wKept", &[1, 2, 0, 1, 1, 0])]);
+        p.walk_to(700, true);
+        for _ in 0..3000 {
+            if p.in_native("Finale") {
+                break;
+            }
+            p.hold(pad::RIGHT, 1);
+            if p.byte("wFrozen") == 1 {
+                p.hold(pad::A, 3);
+                p.hold(0, 3);
+            }
+        }
+        let mut heard = vec![];
+        let mut last = p.byte("wHomeSang");
+        while p.in_native("Finale") {
+            p.hold(0, 1);
+            if p.byte("wHomeSang") != last {
+                last = p.byte("wHomeSang");
+                if last != 0 {
+                    heard.push(p.byte("wHomeStep"));
+                }
+            }
+        }
+        p.talk(Choice::LetGo);
+        let songs = p.bytes("wSongLifts", 12);
+        (heard, songs)
+    };
+    let mut lifts = [0; 12];
+    (lifts[0], lifts[3], lifts[11]) = (0x81, 0x10, 0x80);
+    let (heard, kept) = sung(lifts);
+    assert_eq!(heard, [0, 7, 28, 95, 96, 103, 124, 191]);
+    assert_eq!(kept, lifts, "the song book has them too");
+    // Known bad: plain steps must leave the song alone.
+    assert!(sung([0; 12]).0.is_empty());
+    Pass
+}
+
+/// A walk in progress is not thrown away without asking.
+fn a_new_walk_asks_first(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let ask = |choice| {
+        let save = k.save_with(&[
+            ("wUnderway", &[1]),
+            ("wAtPlace", &[3]),
+            ("wKept", &[1, 2, 3, 0, 0, 0]),
+        ]);
+        let mut p = k.player("gambatte", Some(&save)).unwrap();
+        p.until(900, "the title", |p| {
+            p.byte("wScene") == 6 && p.byte("wFade") == 0
+        });
+        p.hold(0, 30);
+        p.tap(pad::START);
+        p.hold(0, 40);
+        p.tap(pad::DOWN);
+        p.tap(pad::A);
+        p.until(200, "the question", |p| p.byte("wFrozen") == 1);
+        // The words, then the answer.
+        p.hold(0, 200);
+        p.tap(pad::A);
+        p.hold(0, 60);
+        p.tap(choice);
+        p.hold(0, 60);
+        p.bytes("wKept", 3)
+    };
+    assert_eq!(ask(pad::B), [1, 2, 3]);
+    assert_eq!(ask(pad::A), [0, 0, 0]);
+    Pass
+}
+
+/// In the telescope, Quill names a wrong figure and points to the right one.
+fn quill_answers(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut p = evening(k, 4, &[]);
+    p.walk_to(548, false);
+    p.tap(pad::A);
+    p.until(900, "the sky", |p| {
+        p.in_native("StarSearch") && p.byte("wFlat") == 1 && p.byte("wFade") == 0
+    });
+    p.until(600, "the first words to leave", |p| {
+        p.byte("wPaperY") == 144
+    });
+    p.tap(pad::A);
+    p.hold(0, 60);
+    assert!(p.byte("wPaperY") < 144, "no answer to a wrong guess");
+    p.until(600, "the words to leave", |p| p.byte("wPaperY") == 144);
+    p.until(900, "a hint nobody asked for", |p| p.byte("wPaperY") < 144);
+    p.talk(Choice::Keep);
+    assert_eq!(p.bytes("wCards", 2)[1] & 0x10, 0x10, "and it can be found");
     Pass
 }
 
@@ -655,15 +961,16 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
 fn steps(p: &mut Player, buttons: u16, frames: u32) -> Vec<u8> {
     let (sung, list) = (p.s.at("wSung"), p.s.at("wStepList"));
     let mut out = vec![];
-    let mut left = p.byte("wToneWait");
+    let (mut left, mut last) = (p.byte("wToneWait"), p.byte("wSung"));
     for _ in 0..frames {
         p.hold(buttons, 1);
-        // A note has just started when its time left goes up.
-        let now = p.byte("wToneWait");
-        if now > left && p.word("wTonePtr") as usize == list + 4 {
-            out.push(p.c.work()[sung - 0xc000]);
+        // A note has just started when its time left goes up. An answer may cut
+        // a long note short, and then only its pitch tells.
+        let (now, note) = (p.byte("wToneWait"), p.c.work()[sung - 0xc000]);
+        if (now > left || note != last) && p.word("wTonePtr") as usize == list + 4 {
+            out.push(note);
         }
-        left = now;
+        (left, last) = (now, note);
     }
     out
 }
@@ -715,7 +1022,17 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 14] = [
+const TESTS: [Test; 21] = [
+    ("old_saves_are_carried_over", old_saves_are_carried_over),
+    (
+        "things_stay_as_they_were_left",
+        things_stay_as_they_were_left,
+    ),
+    ("either_way_leads_home", either_way_leads_home),
+    ("sitting_still_is_worth_it", sitting_still_is_worth_it),
+    ("steps_join_the_song", steps_join_the_song),
+    ("a_new_walk_asks_first", a_new_walk_asks_first),
+    ("quill_answers", quill_answers),
     ("light_holds_after_everything", light_holds_after_everything),
     ("objects_are_never_spoiled", objects_are_never_spoiled),
     (

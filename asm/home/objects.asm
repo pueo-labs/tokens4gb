@@ -25,11 +25,21 @@ wActorFrame: db
 wMood: db                ; 1 makes two-drawing actors lively
 wPoseFrame: db
 wNearKind: db            ; kind byte of the neighbour within reach
+wNearCard: db            ; and the postcard it holds
+wNearBody: db            ; reach: 33 for a body, 21 for a thing
 
 SECTION "Objects code", ROM0
 DrawObjects:
     xor a
     ldh [hObject], a
+    ; Objects lie over the paper, so those behind a tall sheet are left out.
+    ld a, [wPaperY]
+    cp 144
+    jr c, .sheet
+    ld a, 152
+.sheet
+    add 8
+    ldh [hPaperTop], a
     ld a, [wFlat]
     and a
     jr nz, .effects
@@ -44,17 +54,21 @@ DrawObjects:
     call z, DrawSwing
 .effects
     call DrawEffects
-    ; Hide the rest.
+    call DrawWeather
+    ; Hide what was used last time and is not needed now.
     ldh a, [hObject]
+    ld hl, hObjectLast
+    ld b, [hl]
+    ld [hl], a
     ld l, a
     ld h, HIGH(wObjects)
+    ld de, 4
 .hide
     ld a, l
-    cp 160
+    cp b
     ret nc
-    ld [hl], 0
-    add 4
-    ld l, a
+    ld [hl], d
+    add hl, de
     jr .hide
 
 ; HL = path position of a 16 pixel cell's centre. Returns C = object column,
@@ -121,6 +135,9 @@ PutThin:
     cp 160
     ret nc
     ld l, a
+    ldh a, [hPaperTop]
+    cp b
+    ret c
     ld h, HIGH(wObjects)
     ld a, b
     ld [hli], a
@@ -135,21 +152,33 @@ PutThin:
     ret
 
 ; B = object row of something above the water. Returns B mirrored, carry when
-; there is no water or the paper covers it.
+; there is no water, the paper covers it or it falls below the screen. The lake
+; squeezes what is far from it, so a lantern in the sky has a place down there.
 MirrorRow:
     ld a, [wWater]
     and a
     jr z, .none
-    ; top = 2 * 112 - (row - 16) - 16, back in object rows + 16
-    ld a, 240
-    sub b
-    ld b, a
-    ld a, [wPaperY]
-    cp b
+    ld a, WATERLINE
+    sub b                ; lines between its foot and the water
     ret c
-    ld a, b
+    push hl
+    ld hl, MirrorDepth
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    ld a, [hl]
+    pop hl
+    add WATERLINE + 16
+    ld b, a
     cp 160
     ccf
+    ret c
+    ld a, [wPaperY]
+    cp 144
+    ret nc               ; no paper
+    cp b
     ret
 .none
     scf
@@ -175,7 +204,10 @@ DrawWalker:
     ld l, a
     call ToScreen
     ret c
+    ld a, [wLift]
+    ld b, a
     ld a, [wY]
+    sub b
     ld b, a
     ld a, [wPoseFrame]
     ld d, a
@@ -257,7 +289,18 @@ DrawActors:
 .actor
     push bc
     push hl
-    call DrawActor
+    ; Most are more than a screen away.
+    ld a, [wCam]
+    ld c, a
+    ld a, [hli]
+    sub c
+    ld a, [wCam + 1]
+    ld c, a
+    ld a, [hld]
+    sbc c
+    inc a
+    cp 2
+    call c, DrawActor
     pop hl
     ld de, ACTOR_SIZE
     add hl, de
@@ -298,8 +341,6 @@ ActorShown:
     ret
 
 DrawActor:
-    call ActorShown
-    ret c
     ld a, [hli]
     ld c, a
     ld a, [hli]
@@ -310,6 +351,14 @@ DrawActor:
     call ToScreen
     pop hl
     ret c
+    dec hl
+    dec hl
+    push bc
+    call ActorShown
+    pop bc
+    ret c
+    inc hl
+    inc hl
     inc hl
     ld a, [hli]          ; tile
     cp NO_TILE
@@ -406,19 +455,24 @@ DrawActor:
 EffectsTick:
     ld hl, wFx
     ld b, FX_COUNT
+    ld de, FX_SIZE
 .each
-    push bc
-    push hl
     ld a, [hl]
     and a
-    call nz, EffectMove
-    pop hl
-    ld de, FX_SIZE
+    jr nz, .busy
+.next
     add hl, de
-    pop bc
     dec b
     jr nz, .each
     ret
+.busy
+    push bc
+    push hl
+    call EffectMove
+    pop hl
+    pop bc
+    ld de, FX_SIZE
+    jr .next
 
 EffectMove:
     push hl
@@ -452,6 +506,13 @@ EffectMove:
     pop hl
     inc hl
     inc hl
+    and a
+    jr nz, .sideways
+    inc hl
+    inc hl
+    inc hl
+    jr .upright
+.sideways
     call Delta
     ld a, [hl]
     add b
@@ -462,6 +523,7 @@ EffectMove:
     ld a, [hl]
     adc d
     ld [hli], a
+.upright
     ld a, e
     call Delta
     ld a, [hl]
@@ -546,19 +608,24 @@ Delta:
 DrawEffects:
     ld hl, wFx
     ld b, FX_COUNT
+    ld de, FX_SIZE
 .each
-    push bc
-    push hl
     ld a, [hl]
     and a
-    call nz, DrawEffect
-    pop hl
-    ld de, FX_SIZE
+    jr nz, .busy
+.next
     add hl, de
-    pop bc
     dec b
     jr nz, .each
     ret
+.busy
+    push bc
+    push hl
+    call DrawEffect
+    pop hl
+    pop bc
+    ld de, FX_SIZE
+    jr .next
 
 DrawEffect:
     dec a                ; stored plus one so zero means free

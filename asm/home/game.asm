@@ -14,6 +14,14 @@ wTicks: dw
 wPage: db
 wBackX: dw
 wBackFace: db
+wMenuNow: db             ; open the title's list at once
+wPageKept: dw            ; the song page: whose tunes, whose steps
+wPageLifts: dw
+wPageTonight: db
+wPageRow: db
+wPageMark: db            ; row with the quaver, 0 for none
+wPageSolo: db            ; row playing alone, 0 for the whole song
+wNight: db               ; 0 on the first walk, then 1 to 5 in turn
 wText: ds 64
 wSkips: db
 wGame: ds 5
@@ -25,171 +33,14 @@ SECTION "Game", ROM0
 Game:
     xor a
     ld [wOver], a
-    call TitleScreen
+    far_call TitleScreen
     call Walk
     jr Game
-
-; ---- title ------------------------------------------------------------------
-
-TitleScreen:
-    ld a, P_TITLE
-    call LoadPlace
-    xor a
-    ld [wActorCount], a
-    ld [wFrozen], a
-    ld [wWick], a
-    ld hl, 30
-    call PlaceWalker
-    ld a, POSE_SIT
-    ld [wPose], a
-    ld a, SPR_SIT
-    ld [wPoseFrame], a
-    ld a, [wWalks]
-    and a
-    jr z, .alone
-    call CompanionArrive
-    ld a, WICK_HERE
-    ld [wWick], a
-.alone
-    ld a, SONG_TITLE
-    call SoundPlay
-    xor a
-    call SoundSeat
-    call FadeIn
-.wait
-    call TitlePrompt
-    call WorldFrame
-    call SitFrames
-    ldh a, [hNew]
-    and (1 << PadStart) | (1 << PadA)
-    jr z, .wait
-    call ClearEffects    ; the prompt leaves at once
-    ld a, SFX_TURN
-    call SoundEffect
-    xor a
-    ld [wChoice], a
-.menu
-    ldh a, [hBank]
-    push af
-    ld a, BANK("Story")
-    call SetBank
-    ld a, [wUnderway]
-    and a
-    jr nz, .resume
-    ld de, MenuFresh
-    ld b, 3
-    call MenuRun
-    jr .chosen
-.resume
-    ld de, MenuUnderway
-    ld b, 4
-    call MenuRun
-    cp $ff
-    jr z, .chosen
-    dec a                ; "walk on" is minus one
-.chosen
-    ld b, a
-    pop af
-    call SetBank
-    ld a, b
-    cp $ff
-    jr z, .onward
-    and a
-    jr z, .fresh
-    push af
-    call PaperClose
-    pop af
-    dec a
-    jr z, .album
-    call SongBook
-    jr .menu
-.album
-    call Album
-    jp TitleScreen
-.onward
-    ; $ff is either B, or "walk on" with a walk under way.
-    ldh a, [hNew]
-    bit PadB, a
-    jr z, .begin
-    call PaperClose
-    jp .wait
-.fresh
-    call PaperClose
-    call WalkClear
-    ld hl, wSaveState
-    ld a, [hl]
-    cp 4
-    jr nz, .kept
-    ld [hl], 0
-    ld hl, ScriptLost
-    call RunScript
-.kept
-    ld hl, ScriptLetter
-    ld a, [wWalks]
-    and a
-    jr z, .letter
-    ld hl, ScriptAgain
-.letter
-    xor a
-    ld [wSpeakX], a
-    ld [wSpeakX + 1], a
-    call RunScript
-.begin
-    call PaperClose
-    jp FadeOut
-
-; "Press start" drawn with objects, so the lake keeps its reflection.
-TitlePrompt:
-    ldh a, [hFrame]
-    and 63
-    ret nz
-    ld b, 6
-    ld c, 56
-    ld d, SPR_PRESS + 1
-.cell
-    push bc
-    push de
-    ld hl, wTemp
-    ld a, d
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, c
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld a, 64
-    ld [hli], a
-    xor a
-    ld [hli], a
-    ld [hli], a
-    ld [hli], a
-    ld a, 22
-    ld [hli], a
-    ld [hl], F_SCREEN
-    call SpawnEffect
-    pop de
-    pop bc
-    inc d
-    inc d
-    ld a, c
-    add 8
-    ld c, a
-    dec b
-    jr nz, .cell
-    ret
-
-SitFrames:
-    ld a, POSE_SIT
-    ld [wPose], a
-    jp PoseFrame
 
 ; Forget the walk in progress, never the long memory.
 WalkClear:
     ld hl, wWalk
-    ld b, WALK_SIZE
+    ld b, wWalkOld - wWalk
     xor a
 .byte
     ld [hli], a
@@ -243,12 +94,50 @@ Walk:
     ldh [hCount], a
     call CaptionDrop
     call FadeOut
-    ld hl, wAtPlace
-    inc [hl]
+    call NextPlace
+    ld [wAtPlace], a
     jr Walk
 .over
     xor a
     ldh [hCount], a
+    ret
+
+; The next place on the way. The sign among the reeds may put the orchard first.
+NextPlace:
+    ld a, FL_LANE
+    call FlagTest
+    ld hl, .road
+    jr z, .next
+    ld hl, .lane
+.next
+    ld a, [wAtPlace]
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    ld a, [hl]
+    ret
+.road: db P_REEDS, P_HALT, P_ORCHARD, P_HILL, P_HOUSE
+.lane: db P_REEDS, P_ORCHARD, P_HILL, P_HALT, P_HOUSE
+
+; A = place. Returns A = its turn on tonight's way, 0 to 5. Keeps BC.
+PlaceTurn:
+    cp P_HALT
+    jr z, .two
+    cp P_ORCHARD
+    ret nz
+.two
+    push bc
+    ld b, a
+    ld a, FL_LANE
+    push bc
+    call FlagTest
+    pop bc
+    ld a, b
+    pop bc
+    ret z
+    xor P_HALT ^ P_ORCHARD
     ret
 
 ; A = place
@@ -356,6 +245,7 @@ EnterPlace:
     call SoundSeat
     xor a
     call SoundHum
+    far_call Tonight
     call SaveStore
     pop af
     call SoundPlay
@@ -369,6 +259,14 @@ EnterPlace:
     ld a, [hli]
     ld h, [hl]
     ld l, a
+    ; On the very first evening the plate says how to walk.
+    ld a, [wScene]
+    ld b, a
+    ld a, [wWalks]
+    or b
+    jr nz, .plate
+    ld hl, FirstPlate
+.plate
     call CaptionShow
     ld a, 130
     ld [wCaption], a
@@ -379,8 +277,22 @@ EnterPlace:
 PlayTick:
     ldh a, [hNew]
     bit PadStart, a
-    jp nz, PauseMenu
+    jr z, .walk
+    far_call PauseMenu
+    ret
+.walk
+    ; Down by the swing means the seat of the swing, not the grass.
+    bit PadDown, a
+    jr z, .step
+    ld a, [wNearCard]
+    cp CARD_SWING
+    jr nz, .step
+    ld a, [wPrompt]
+    and a
+    jr nz, .greet
+.step
     call WalkerTick
+    call SitTick
     call CaptionTick
     call CompanionThink
     call FindNear
@@ -407,6 +319,9 @@ PlayTick:
 .greet
     ld a, [wPrompt]
     call ActorScript
+    push hl
+    call StandBeside
+    pop hl
     jp RunScript
 .open
     ld a, [wTrainOn]
@@ -433,23 +348,85 @@ ActorScript:
     ld a, [hli]
     ld h, [hl]
     ld l, a
-    ; Turn to face them.
+    ret
+
+; Nobody talks from on top of somebody. Back off to arm's length, then face
+; whoever it is.
+StandBeside:
+    ld a, [wNearBody]
+    cp 33
+    jr nz, .face
+    ld a, 1
+    ld [wFrozen], a
+    xor a
+    ld [wPrompt], a
+    ld c, 18
+.step
+    call .gap
+    jr nz, .face         ; far more than an arm
+    ld a, e
+    cp 18
+    jr nc, .face
+    push bc
+    ld hl, wX
+    ld a, [wFace]
+    and a
+    jr nz, .east
+    ld a, [hl]
+    sub 1
+    ld [hli], a
+    jr nc, .moved
+    dec [hl]
+    jr .moved
+.east
+    inc [hl]
+    jr nz, .moved
+    inc hl
+    inc [hl]
+.moved
+    ld a, c
+    bit 2, a
+    ld a, SPR_STEP1
+    jr nz, .foot
+    ld a, SPR_STEP2
+.foot
+    ld [wPoseFrame], a
+    call WorldFrame
+    pop bc
+    dec c
+    jr nz, .step
+.face
+    call .gap
+    ld a, SPR_STAND
+    ld [wPoseFrame], a
+    ret
+; DE = distance to the speaker. Turns toward them. Zero set when D is 0.
+.gap
     ld a, [wSpeakX]
     ld e, a
     ld a, [wX]
     sub e
-    ld a, [wSpeakX + 1]
     ld e, a
+    ld a, [wSpeakX + 1]
+    ld d, a
     ld a, [wX + 1]
-    sbc e
-    ld a, 0
-    jr c, .face
+    sbc d
+    ld d, a
     ld a, $20
-.face
+    jr nc, .turn
+    xor a
+    sub e
+    ld e, a
+    ld a, 0
+    sbc d
+    ld d, a
+    xor a
+.turn
     ld [wFace], a
-    ld a, SPR_STAND
-    ld [wPoseFrame], a
+    ld a, d
+    and a
     ret
+
 SpeakHere:
     ld a, [wX]
     ld [wSpeakX], a
@@ -578,74 +555,6 @@ GateTick:
     ld h, a
     jp RunScript
 
-; ---- pause ------------------------------------------------------------------
-
-PauseMenu:
-    xor a
-    ldh [hCount], a
-    call CaptionDrop
-    xor a
-    ld [wChoice], a
-    ldh a, [hBank]
-    push af
-    ld a, BANK("Story")
-    call SetBank
-    ld de, MenuPause
-    ld b, 3
-    call MenuRun
-    ld b, a
-    pop af
-    call SetBank
-    ld a, b
-    push af
-    call PaperClose
-    pop af
-    cp 1
-    jr z, .hear
-    cp 2
-    jr z, .rest
-    xor a
-    ldh [hNew], a
-    ret
-.hear
-    ld hl, wKept
-    call TuneBuild
-    ld a, SONG_SILENCE
-    call SoundPlay
-    ld a, SONG_HOME
-    call SoundPlay
-    ; Melody and bass only, and any button goes back to the walk.
-    xor a
-    ld [wVoices + N_SIZE + 1], a
-    ld [wVoices + N_SIZE * 3 + 1], a
-    ld hl, wKept
-    call SongMarks
-    call ShowMarks
-.listen
-    call WorldFrame
-    ld a, [wTicks + 1]
-    cp HIGH(192 * 6)
-    jr nc, .heard
-    ldh a, [hNew]
-    and $0f
-    jr z, .listen
-.heard
-    call PaperClose
-    call SongHere
-    xor a
-    ldh [hNew], a
-    ret
-.rest
-    call SaveStore
-    ld a, [wSaveState]
-    cp 3
-    ld hl, ScriptNoSave
-    call z, RunScript
-    call FadeOut
-    ld a, 1
-    ld [wOver], a
-    ret
-
 ; The place's own music again.
 SongHere:
     ldh a, [hBank]
@@ -717,45 +626,6 @@ TuneBuild:
     ld a, d
     cp 6
     jr nz, .place
-    ret
-
-; HL = six choices. Draws one sign for each place into wText.
-SongMarks:
-    ld de, wText
-    ld b, 6
-.sign
-    ld a, [hli]
-    and a
-    ld a, "-"
-    jr z, .put
-    ld a, "\{"           ; a quaver in this typeface
-.put
-    ld [de], a
-    inc de
-    ld a, " "
-    ld [de], a
-    inc de
-    dec b
-    jr nz, .sign
-    xor a
-    ld [de], a
-    ret
-ShowMarks:
-    call PaperBlank
-    ld de, wText
-    ld hl, MapPaper + 32 + 4
-    call PrintLine
-    ld a, 3
-    jp PaperOpenSoft
-PaperOpenSoft:
-    call PaperRaise
-.rise
-    call WorldFrame
-    ld a, [wPaperY]
-    ld b, a
-    ld a, [wPaperGoal]
-    cp b
-    jr nz, .rise
     ret
 
 ; ---- postcards ----------------------------------------------------------------
@@ -889,25 +759,20 @@ CardFound:
     cp 18
     jr nc, .memento
     call PhraseSolo
+    call CardPlace
+    ld hl, wKept
+    add hl, de
+    ld a, [hl]
+    and a
     ld de, AskKeep
+    jr z, .ask
+    ld de, AskSwap
+.ask
     call CardFoot
     call WaitChoice
     and a
     jr nz, .shown
-    ; keep: kept[place] = variant + 1
-    ld a, [wCardNow]
-    ld b, 0
-.divide
-    cp 3
-    jr c, .place
-    sub 3
-    inc b
-    jr .divide
-.place
-    inc a
-    ld c, a
-    ld e, b
-    ld d, 0
+    call CardPlace
     ld hl, wKept
     add hl, de
     ld [hl], c
@@ -939,7 +804,7 @@ ReturnWorld:
     ld [wFace], a
     ld a, SPR_STAND
     ld [wPoseFrame], a
-    call HourTick       ; the hour that fits, while it is still dark
+    call HourTick        ; the hour that fits, while it is still dark
     call WickReturn
     call SongHere
     jp FadeIn
@@ -962,137 +827,32 @@ WickReturn:
     ld [wWickX + 1], a
     ret
 
-CardFoot:                ; DE = line in ROM0
-    ld hl, MapBack + 32 * 16 + 1
-    jp PrintLine
-AskKeep: db "A Keep  B Let go", 0
-AskPocket: db "A Put it away", 0
-AskAlbum: db "B Back", 0
-
-; ---- album --------------------------------------------------------------------
-
-Album:
-    call FadeOut
-    xor a
-    ld [wPage], a
-.page
-    ld a, [wPage]
-    ld hl, wAlbum
-    call BitTest
-    jr z, .missing
-    ld a, [wPage]
-    call CardLoad
-    call CardWords
-    ld a, [wPage]
-    cp 18
-    jr nc, .still
-    ld a, SONG_SILENCE
-    call SoundPlay
-    ld a, [wPage]
-    call PhraseSolo
-    jr .foot
-.still
-    ld a, SONG_SILENCE
-    call SoundPlay
-    jr .foot
-.missing
-    call FlatScreen
-    call AlbumFrame
-    ldh a, [hBank]
-    push af
-    ld a, BANK("Story")
-    call SetBank
-    call AlbumHint
-    pop af
-    call SetBank
-.foot
-    call AlbumCount
-    call FadeIn
-.idle
-    call WorldFrame
-    ldh a, [hNew]
-    bit PadB, a
-    jr nz, .leave
-    bit PadStart, a
-    jr nz, .leave
-    bit PadRight, a
-    jr nz, .next
-    bit PadLeft, a
-    jr nz, .back
-    bit PadA, a
-    jr z, .idle
-    ld a, [wPage]
-    cp 18
-    jr nc, .idle
-    ld b, a
-    ld hl, wAlbum
-    push bc
-    call BitTest
-    pop bc
-    jr z, .idle
-    ld a, b
-    call PhraseSolo
-    jr .idle
-.next
-    ld a, [wPage]
+; Returns DE = place of the postcard on show, C = 1 to 3, which one.
+CardPlace:
+    ld a, [wCardNow]
+    ld de, 0
+.divide
+    cp 3
+    jr c, .found
+    sub 3
+    inc e
+    jr .divide
+.found
     inc a
-    cp CARD_COUNT
-    jr c, .turn
-    xor a
-    jr .turn
-.back
-    ld a, [wPage]
-    and a
-    jr nz, .less
-    ld a, CARD_COUNT
-.less
-    dec a
-.turn
-    ld [wPage], a
-    ld a, SFX_TURN
-    call SoundEffect
-    call FadeOut
-    jp .page
-.leave
-    jp FadeOut
+    ld c, a
+    ret
 
-; An empty mount for a card that is still out there.
-AlbumFrame:
-    ld hl, MapBack + 32 + 2
-    ld a, TILE_RULE
-    ld bc, 16
-    call FillVideo
-    ld hl, MapBack + 32 * 11 + 2
-    ld a, TILE_RULE
-    ld bc, 16
-    jp FillVideo
-
-; "No. 7 of 24" along the bottom.
-AlbumCount:
-    ld hl, wText
-    ld [hl], "N"
-    inc hl
-    ld [hl], "o"
-    inc hl
-    ld [hl], " "
-    inc hl
-    ld a, [wPage]
-    inc a
-    call PutNumber
-    ld de, .tail
-.copy
-    ld a, [de]
-    inc de
-    ld [hli], a
-    and a
-    jr nz, .copy
-    ld de, wText
-    ld hl, MapBack + 32 * 16 + 1
+CardFoot:                ; DE = lines in fixed memory
+    ld hl, MapBack + 32 * 15 + 1
     call PrintLine
-    ld de, AskAlbum
-    ld hl, MapBack + 32 * 16 + 13
-    jp PrintLine
-.tail: db " of 24 ", 0
+    ld hl, MapBack + 32 * 16 + 1
+    ld a, [wCardNow]
+    cp 18
+    jp c, PrintLine
+    ret
+AskKeep: db "A Keep this melody", 10, "B Let go, no melody", 10
+AskSwap: db "A Sing this instead", 10, "B Let go, keep mine", 10
+AskPocket: db "A Put it away", 10
 
 ; A = 0 to 255 as digits at HL.
 PutNumber:
@@ -1125,98 +885,3 @@ PutNumber:
     inc b
     ld a, e
     ret
-
-; ---- songs --------------------------------------------------------------------
-
-; Leaf through the last eight songs over the title lake.
-SongBook:
-    ld a, [wSongCount]
-    and a
-    jp z, .none
-    xor a
-    ld [wPage], a
-.page
-    ld a, SONG_SILENCE
-    call SoundPlay
-    call PaperBlank
-    ld hl, wText
-    ld [hl], "W"
-    inc hl
-    ld [hl], "a"
-    inc hl
-    ld [hl], "l"
-    inc hl
-    ld [hl], "k"
-    inc hl
-    ld [hl], " "
-    inc hl
-    ld a, [wPage]
-    ld b, a
-    ld a, [wWalks]
-    sub b
-    call PutNumber
-    xor a
-    ld [hl], a
-    ld de, wText
-    ld hl, MapPaper + 33
-    call PrintLine
-    call .choices
-    call SongMarks
-    ld de, wText
-    ld hl, MapPaper + 65 + 2
-    call PrintLine
-    ld de, .keys
-    ld hl, MapPaper + 97
-    call PrintLine
-    ld a, 4
-    call PaperOpenSoft
-    call .choices
-    call TuneBuild
-    ld a, SONG_HOME
-    call SoundPlay
-.idle
-    call WorldFrame
-    ldh a, [hNew]
-    and (1 << PadB) | (1 << PadStart) | (1 << PadA)
-    jr nz, .leave
-    ldh a, [hNew]
-    bit PadRight, a
-    jr nz, .older
-    bit PadLeft, a
-    jr z, .idle
-    ld a, [wPage]
-    and a
-    jr z, .idle
-    dec a
-    jr .turn
-.older
-    ld a, [wSongCount]
-    ld b, a
-    ld a, [wPage]
-    inc a
-    cp b
-    jr nc, .idle
-.turn
-    ld [wPage], a
-    ld a, SFX_TURN
-    call SoundEffect
-    jp .page
-.leave
-    ld a, SONG_TITLE
-    call SoundPlay
-    jp PaperClose
-.choices
-    ld a, [wPage]
-    add a
-    ld b, a
-    add a
-    add b
-    ld e, a
-    ld d, 0
-    ld hl, wSongs
-    add hl, de
-    ret
-.keys: db "Left Right  B Back", 0
-.none
-    ld hl, ScriptNoSongs
-    jp RunScript

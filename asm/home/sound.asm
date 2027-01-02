@@ -34,6 +34,11 @@ wEcho: db                ; what last time's walk sang here, or 0
 wStepList: ds 5          ; one-note effect list
 wSung: db                ; last step note that sounded, for the replays
 wHomeTune: ds 64         ; the melody brought home, built from six choices
+wHomeLifts: dw           ; steps that join it, 0 for none
+wHomeGrid: db            ; ticks into the eighth
+wHomeStep: db            ; eighths so far, 96 to a verse
+wHomeSang: db            ; counts the steps that sounded, for the picture
+wHomeNote: db
 
 SECTION "Sound", ROM0
 SoundInit:
@@ -115,6 +120,10 @@ SoundPlay:
     ld [wGrid], a
     ld [wStep], a
     ld [wEcho], a
+    ld a, 11
+    ld [wHomeGrid], a
+    ld a, $ff
+    ld [wHomeStep], a
     call SoundRest
     ld a, 1
     ld [wSongOn], a
@@ -201,6 +210,7 @@ SoundFrame:
     inc [hl]
 .near
     call StepTick
+    call HomeTick
     ld hl, wVoices
     ld b, 0
 .voice
@@ -784,6 +794,9 @@ StepSing:
     ld hl, wLastLifts
     call BitTest
     jr z, .alone
+    push de
+    call StepEcho
+    pop de
     ld a, d
     add 12
     call .fit
@@ -798,6 +811,42 @@ StepSing:
     ret c
     sub 12
     jr .fit
+
+; Last time's walker is a spark a few steps behind.
+StepEcho:
+    ld hl, wTemp
+    ld a, SPR_SPARK + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, [wFace]
+    and a
+    ld bc, -22
+    jr z, .behind
+    ld bc, 22
+.behind
+    ld a, [wX]
+    add c
+    ld [hli], a
+    ld a, [wX + 1]
+    adc b
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, [wY]
+    sub 32
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, -4
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, 12
+    ld [hli], a
+    ld [hl], 0
+    jp SpawnEffect
 
 ; A small quaver over the shell.
 StepNote:
@@ -873,9 +922,11 @@ StepTick:
     jr nz, .build
     ld de, $12a2
 .build
-    push bc
     ld a, [wScene]
     ld c, a
+; B = note, C = place whose colour it has, D = frames, E = envelope.
+StepPlay:
+    push bc
     ld b, 0
     ld hl, StepDuty
     add hl, bc
@@ -899,11 +950,65 @@ StepTick:
     ld a, HIGH(wStepList)
     ld [wTonePtr + 1], a
     ret
+
+; The walk inside the song. A place is two bars, and two bars are sixteen
+; eighths, one for each 64 pixels of its path. Wherever the walker sang high,
+; the chord's own note sounds there, an octave over the accompaniment.
+HomeTick:
+    ld a, [wSong]
+    cp SONG_HOME
+    ret nz
+    ld hl, wHomeGrid
+    inc [hl]
+    ld a, [hl]
+    cp 12
+    ret c
+    ld [hl], 0
+    ld hl, wHomeStep
+    ld a, [hl]
+    cp 192
+    ret z                ; both verses are over
+    inc [hl]
+    ld a, [hl]
+    cp 192
+    ret z
+    cp 96
+    jr c, .verse
+    sub 96
+.verse
+    ld c, a
+    ld hl, wHomeLifts
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ld a, h
+    and a
+    ret z
+    ld a, c
+    call BitTest
+    ret z
+    ld b, 0
+    ld hl, HomeSteps
+    add hl, bc
+    ld b, [hl]
+    ld a, b
+    ld [wHomeNote], a
+    ld hl, wHomeSang
+    inc [hl]
+    ld a, c
+    swap a
+    and 15
+    ld c, a
+    ld de, $10a2
+    jr StepPlay
+
 ; Planks, reeds, platform, grass, hill and jetty each have their own colour.
 StepDuty: db $80, $00, $40, $80, $00, $40, $80
 
 ; A = phrase 0 to 17. Play it alone, as a postcard does.
 PhraseSolo:
+    ld hl, wHomeLifts + 1
+    ld [hl], 0
     ld hl, wHomeTune
     call TuneStart
     call TuneAdd
@@ -1041,5 +1146,11 @@ SECTION "Effect lists", ROMX, BANK[3]
     db 7, $a1, $46, 7, $a1, $46, 0
     effect TRAIN, 1
     db 6, $72, $43, 6, $52, $33, 6, $72, $43, 6, $52, $33, 0
+    effect FAR, 0
+    db 16, $80, $43, 43, 30, $80, $25, 43, 0
+    effect QUACK, 0
+    db 3, $40, $51, 21, 3, $40, $41, 18, 0
+    effect HOOT, 0
+    db 8, $80, $45, 26, 4, $80, $08, 26, 22, $80, $46, 24, 0
     effect LIGHT, 0
     db 4, $80, $61, 36, 12, $80, $73, 43, 0

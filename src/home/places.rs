@@ -480,7 +480,7 @@ fn marsh() -> Place {
     }
     let ground = |_x: i32| 104;
     let mut m = Canvas::new(w, 40, 1);
-    let gaps = [(216, 300), (380, 492), (560, 640), (770, 880)];
+    let gaps = [(216, 300), (380, 492), (560, 640), (770, 880), (928, 992)];
     for i in 0..w / 32 {
         let x = i * 32;
         if gaps.iter().any(|g| x >= g.0 && x + 32 <= g.1) {
@@ -523,6 +523,35 @@ fn marsh() -> Place {
     m.poly(&[(804, 23), (852, 29), (849, 31), (805, 27)], 0);
     m.line((812, 24), (809, 37), 2);
     m.line((830, 28), (829, 37), 2);
+    // Two arms on one post: station road, orchard lane.
+    let x = 960;
+    m.rect(x - 1, 4, 3, 28, 3);
+    m.poly(
+        &[
+            (x - 2, 8),
+            (x + 17, 8),
+            (x + 21, 11),
+            (x + 17, 15),
+            (x - 2, 15),
+        ],
+        3,
+    );
+    m.rect(x, 10, 16, 4, 0);
+    m.poly(
+        &[
+            (x + 2, 17),
+            (x - 17, 17),
+            (x - 21, 20),
+            (x - 17, 24),
+            (x + 2, 24),
+        ],
+        3,
+    );
+    m.rect(x - 16, 19, 16, 4, 0);
+    for d in [3, 7, 11] {
+        m.rect(x + d, 11, 2, 2, 3);
+        m.rect(x - 15 + d, 20, 2, 2, 3);
+    }
     // Boardwalk.
     for x in 0..w {
         let g = ground(x) - top;
@@ -937,12 +966,11 @@ fn hill() -> Place {
         m.line((x, g), (x + 3, g - 5), 3);
         m.line((x + 2, g), (x + 6, g - 4), 3);
     }
-    // A kite post with its string wound round.
+    // A stake with a ring. The kite itself is an object, so it can leave.
     let g = ground(276) - top;
-    m.rect(274, g - 16, 3, 16, 3);
-    m.rect(271, g - 12, 9, 5, 3);
-    m.rect(272, g - 11, 7, 1, 0);
-    m.rect(272, g - 9, 7, 1, 0);
+    m.rect(275, g - 12, 2, 12, 3);
+    m.rect(274, g - 13, 4, 2, 3);
+    m.line((277, g - 11), (281, g - 8), 3);
     // Telescope on three legs.
     let g = ground(560) - top;
     m.poly(

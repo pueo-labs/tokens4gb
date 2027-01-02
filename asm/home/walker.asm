@@ -33,6 +33,7 @@ WalkerTick:
     call SetPose
     jr .rest
 .seated
+    call SeatTick
     ld hl, wSitTime
     inc [hl]
     jr nz, .rest
@@ -159,10 +160,133 @@ SetPose:
     xor a
     ld [wSitTime], a
     ld [wSitTime + 1], a
+    ld [wLift], a
     jp SoundSeat
 .sit
+    call SeatFind
     ld a, 1
     jp SoundSeat
+
+; What is there to sit on? The lift of a seat is the height of its plank.
+SeatFind:
+    xor a
+    ld [wSeat], a
+    ld a, [wActorCount]
+    and a
+    ret z
+    ld b, a
+    ld hl, wActors
+.actor
+    push bc
+    push hl
+    ld a, [hli]
+    ld e, a
+    ld a, [hli]
+    ld d, a
+    ld a, [hli]
+    ld b, a
+    inc hl
+    bit 6, [hl]
+    jr z, .next
+    ld a, e
+    ld [wSeatX], a
+    ld a, d
+    ld [wSeatX + 1], a
+    call SeatGap
+    cp 28
+    jr nc, .next
+    ld a, b
+    ld [wSeat], a
+.next
+    pop hl
+    ld de, ACTOR_SIZE
+    add hl, de
+    pop bc
+    ld a, [wSeat]
+    and a
+    ret nz
+    dec b
+    jr nz, .actor
+    ret
+
+; A = distance to wSeatX, 255 when far. Carry set when the walker is east of it.
+SeatGap:
+    ld hl, wSeatX
+    ld a, [wX]
+    sub [hl]
+    ld e, a
+    inc hl
+    ld a, [wX + 1]
+    sbc [hl]
+    jr z, .east
+    inc a
+    jr nz, .far
+    sub e
+    jr z, .far
+    and a
+    ret
+.far
+    ld a, 255
+    and a
+    ret
+.east
+    ld a, e
+    scf
+    ret
+
+; Climb up and shuffle in from the edge, a pixel at a time.
+SeatTick:
+    ld a, [wSeat]
+    and a
+    ret z
+    ld hl, wLift
+    cp [hl]
+    jr z, .up
+    inc [hl]
+.up
+    call SeatGap
+    push af
+    cp 9
+    jr c, .there
+    pop af
+    ld hl, wX
+    jr c, .west
+    inc [hl]
+    ret nz
+    inc hl
+    inc [hl]
+    ret
+.west
+    ld a, [hl]
+    sub 1
+    ld [hli], a
+    ret nc
+    dec [hl]
+    ret
+.there
+    pop af
+    ret
+
+; While the walker rests, small things happen by themselves. Called by the play
+; loop only, so nothing waits for them and a step ends them.
+SitTick:
+    ld a, [wPose]
+    cp POSE_SIT
+    jr nz, .standing
+    ldh a, [hFrame]
+    and 3
+    ret nz
+    ld hl, wIdleWait
+    dec [hl]
+    ret nz
+    far_call IdleNext
+    ret
+.standing
+    ld a, 90             ; six seconds of nothing first
+    ld [wIdleWait], a
+    xor a
+    ld [wIdlePtr + 1], a
+    ret
 
 PoseFrame:
     ld a, [wPose]
@@ -222,38 +346,54 @@ FindNear:
 .actor
     push bc
     push hl
-    call ActorShown
-    jr c, .next
-    ld a, [hli]
+    ; near enough at all?
+    ld a, [wX]
+    sub [hl]
     ld e, a
-    ld a, [hli]
-    ld d, a
+    inc hl
+    ld a, [wX + 1]
+    sbc [hl]
+    dec hl
+    jr z, .right
+    inc a
+    jr nz, .next
+    sub e                ; A was 0
+    jr z, .next
+    jr .distance
+.right
+    ld a, e
+.distance
+    cp 33
+    jr nc, .next
+    push af
+    call ActorShown
+    pop de               ; D = distance
+    jr c, .next
     inc hl
     inc hl
+    inc hl
+    ; Somebody with a body can be greeted from beside them, a thing from in
+    ; front of it.
+    ld a, [hli]          ; tile
+    ld c, 21
+    inc a
+    jr z, .reach
+    ld c, 33
+.reach
+    ld a, d
+    cp c
+    jr nc, .next
+    ld a, c
+    ld [wNearBody], a
     ld a, [hli]
     ld [wNearKind], a
     inc hl
     ld a, [hli]
     or [hl]
     jr z, .next
-    ; distance
-    ld hl, wX
-    ld a, [hli]
-    sub e
-    ld e, a
+    inc hl
     ld a, [hl]
-    sbc d
-    jr z, .right
-    inc a
-    jr nz, .next
-    ld a, e
-    cp -20
-    jr c, .next
-    jr .found
-.right
-    ld a, e
-    cp 21
-    jr nc, .next
+    ld [wNearCard], a
 .found
     pop hl
     pop bc

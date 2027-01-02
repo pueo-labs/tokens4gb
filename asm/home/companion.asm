@@ -9,7 +9,8 @@
 ; that fills the same contract can stand in its place:
 ;   in   wObs, OBS_SIZE bytes, read only
 ;   out  A = tool, B = argument
-;   may  use any register and the story bank, and must return within a frame
+;   may  use any register and the story bank, and set carry to be asked again
+;        in the next frame, when there is more to think about than fits in one
 
 DEF T_FOLLOW EQU 0
 DEF T_SAY EQU 1          ; argument: line
@@ -49,6 +50,8 @@ DEF C_WALKS EQU 21       ; at least n walks finished
 DEF C_NOTED EQU 22       ; fact n is in long memory
 DEF C_ARRIVED EQU 23     ; less than n seconds in this place
 DEF C_KEPT EQU 24        ; kept a tune here tonight
+DEF C_RESTING EQU 25     ; seated now, for at least n seconds
+DEF C_NIGHT EQU 26       ; the kind of evening is n
 
 DEF FACT_SITTER EQU 0
 DEF FACT_RUNNER EQU 1
@@ -82,6 +85,8 @@ wWickArg: db
 wWickClock: db           ; quarter seconds left for it
 wWickGlow: db
 wWickWords: db
+wRuleAt: dw              ; where the rules go on next frame, 0 when none are open
+wRuleLeft: db
 
 wRejected: db            ; calls refused by the check, for tests
 wTrace: ds 24            ; the last eight calls: tool, argument, outcome
@@ -97,6 +102,7 @@ CompanionArrive:
     ld [wWickTool], a
     ld [wWickClock], a
     ld [wWickGlow], a
+    ld [wRuleAt + 1], a
     ld a, [wX]
     ld [wWickX], a
     ld a, [wX + 1]
@@ -123,6 +129,9 @@ CompanionThink:
     ld a, [wWickHome]
     and a
     ret nz
+    ld a, [wRuleAt + 1]
+    and a
+    jr nz, CompanionDecide
     ldh a, [hFrame]
     and 15
     ret nz
@@ -150,13 +159,25 @@ CompanionThink:
     ld a, [wCaption]
     and a
     ret nz
+    ld a, LOW(CompanionRules)
+    ld [wRuleAt], a
+    ld a, HIGH(CompanionRules)
+    ld [wRuleAt + 1], a
+    ret
+CompanionDecide:
     ldh a, [hBank]
     push af
     ld a, BANK("Story")
     call SetBank
     call PolicyChoose
+    jr c, .undecided
+    ld c, a
+    xor a
+    ld [wRuleAt + 1], a
+    ld a, c
     call ToolCheck
     call ToolRun
+.undecided
     pop af
     jp SetBank
 
@@ -174,6 +195,7 @@ CompanionToggle:
     ld [wWickTool], a
     ld [wWickClock], a
     ld [wWickGlow], a
+    ld [wRuleAt + 1], a
     call SoundHum
     ld a, [wCaption]
     and a
@@ -312,10 +334,20 @@ NewAhead:
 PolicyChoose:
     jp PolicyRules
 
-; First rule that holds and would still do something.
+; First rule that holds and would still do something. A few each frame.
 PolicyRules:
-    ld hl, CompanionRules
+    ld hl, wRuleAt
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ld a, 6
+    ld [wRuleLeft], a
 .rule
+    ld a, [wRuleLeft]
+    and a
+    jr z, .later
+    dec a
+    ld [wRuleLeft], a
     ld a, [hli]
     cp $fe
     jr z, .nothing
@@ -368,6 +400,14 @@ PolicyRules:
     ld b, [hl]
 .chosen
     pop hl
+    and a
+    ret
+.later
+    ld a, l
+    ld [wRuleAt], a
+    ld a, h
+    ld [wRuleAt + 1], a
+    scf
     ret
 .skip
     pop hl
@@ -397,7 +437,7 @@ Conditions:
     dw Yes, IsFirst, IsSame, IsOther, IsHurry, IsSlowed, IsSat, IsSatAgain
     dw IsSatNew, IsTurned, IsAll, IsHabit, IsMet, IsIgnored, IsStill, IsFlag
     dw IsMissed, IsSkipped, IsSeated, IsLeadable, IsLoner, IsWalks, IsNoted
-    dw IsArrived, IsKept
+    dw IsArrived, IsKept, IsResting, IsNight
 Yes:
     or 1
     ret
@@ -565,6 +605,26 @@ IsArrived:
     cp d
     jp c, Yes
     jp No
+IsNight:
+    ld a, [wNight]
+    cp d
+    jp z, Yes
+    jp No
+IsResting:
+    ; The seat counts frames. Sixty-four of them will do for a second.
+    ld a, [wPose]
+    cp POSE_SIT
+    jp nz, No
+    ld a, [wSitTime]
+    rlca
+    rlca
+    and 3
+    ld b, a
+    ld a, [wSitTime + 1]
+    add a
+    add a
+    or b
+    jp AtLeast
 IsKept:
     ld a, [wObsKept]
     and a
@@ -680,7 +740,7 @@ ToolRun:
     ld [wWickGlow], a
     ret
 .hum
-    ld a, 255
+    ld a, 40
     ld [wWickClock], a
     ld a, 1
     jp SoundHum
@@ -690,10 +750,11 @@ ToolRun:
     ld a, 8
     ld [wWickClock], a
     ret
-.settle
-    ld a, 40
+.settle                  ; lands on the shell and hums on from there
+    ld a, 255
     ld [wWickClock], a
-    ret
+    ld a, 1
+    jp SoundHum
 
 ; Watch the tool in progress. Called every quarter second.
 CompanionWatch:
@@ -733,7 +794,10 @@ CompanionWatch:
 ; The time for a tool ran out.
 CompanionSettle:
     cp T_HUM
+    jr z, .quiet
+    cp T_SETTLE
     jr nz, .notHum
+.quiet
     xor a
     call SoundHum
 .notHum
@@ -802,7 +866,10 @@ CompanionMove:
     ld l, a
     ld a, [wX + 1]
     ld h, a
+    ld a, [wLift]
+    ld b, a
     ld a, [wY]
+    sub b
     sub 40
     ld b, a
     ld a, [wWickTool]

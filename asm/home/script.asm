@@ -22,6 +22,10 @@ DEF OP_IFEVER EQU 17
 DEF OP_IFFAIL EQU 18
 DEF OP_CLEAR EQU 19
 DEF OP_IFLAST EQU 20
+DEF OP_IFLATE EQU 21
+DEF OP_IFNIGHT EQU 22
+DEF OP_IFWALKS EQU 23
+DEF OP_RESULT EQU 24
 
 MACRO say
     db OP_SAY
@@ -75,7 +79,7 @@ MACRO fx
     db \3, \4, \5, \6, \7, \8
 ENDM
 MACRO native
-    db OP_NATIVE
+    db OP_NATIVE, BANK(\1)
     dw \1
 ENDM
 MACRO mood
@@ -103,6 +107,21 @@ MACRO if_last ; place, tune 1 to 3 kept there on the walk before
     db OP_IFLAST, \1, \2
     dw \3
 ENDM
+MACRO if_late ; the last native game was missed by being too late
+    db OP_IFLATE
+    dw \1
+ENDM
+MACRO if_night ; which kind of evening this is, 1 to 5
+    db OP_IFNIGHT, \1
+    dw \2
+ENDM
+MACRO if_walks ; at least so many walks finished
+    db OP_IFWALKS, \1
+    dw \2
+ENDM
+MACRO result ; an answer for the code that ran the script
+    db OP_RESULT, \1
+ENDM
 MACRO done
     db OP_END
 ENDM
@@ -120,6 +139,7 @@ wMenuTop: db
 wLater: db               ; rows still to write for a caption
 wLaterText: dw
 wLaterBank: db
+wLaterRow: db            ; low byte of the next cell
 wNative: dw              ; routine running for the story, 0 when none
 
 SECTION "Script code", ROM0
@@ -149,8 +169,12 @@ RunScript:
     pop af
     jp SetBank
 
-; HL = a script to run inside another one.
+; HL = a script to run inside another one, from any bank.
 SubScript:
+    ldh a, [hBank]
+    push af
+    ld a, BANK("Story")
+    call SetBank
     ld a, [wPC]
     ld e, a
     ld a, [wPC + 1]
@@ -162,7 +186,9 @@ SubScript:
     ld [wPC + 1], a
     call ScriptLoop
     pop de
-    jp SavePC
+    call SavePC
+    pop af
+    jp SetBank
 
 ScriptLoop:
 .step
@@ -208,7 +234,7 @@ ScriptWord:              ; returns HL
 ScriptOps:
     dw 0, OpSay, OpWho, OpSet, OpIf, OpIfNot, OpGoto, OpCard, OpSfx, OpWait
     dw OpAsk, OpFx, OpNative, OpMood, OpRipple, PaperClose, OpIfCard, OpIfEver
-    dw OpIfFail, OpClear, OpIfLast
+    dw OpIfFail, OpClear, OpIfLast, OpIfLate, OpIfNight, OpIfWalks, OpResult
 
 OpSet:
     call ScriptByte
@@ -257,6 +283,28 @@ OpIfLast:
     cp d
     jr z, OpGoto
     jr SkipWord
+OpIfLate:
+    ld a, [wResult]
+    cp 2
+    jr z, OpGoto
+    jr SkipWord
+OpIfNight:
+    call ScriptByte
+    ld hl, wNight
+    cp [hl]
+    jr z, OpGoto
+    jr SkipWord
+OpIfWalks:
+    call ScriptByte
+    ld b, a
+    ld a, [wWalks]
+    cp b
+    jr nc, OpGoto
+    jr SkipWord
+OpResult:
+    call ScriptByte
+    ld [wResult], a
+    ret
 OpIfCard:
     call ScriptByte
     ld hl, wCards
@@ -289,6 +337,8 @@ WaitFrames:
     jr nz, WaitFrames
     ret
 OpNative:
+    call ScriptByte
+    push af
     call ScriptWord
     push hl
     call PaperClose
@@ -297,7 +347,8 @@ OpNative:
     ld [wNative], a
     ld a, h
     ld [wNative + 1], a
-    call JumpHL
+    pop af
+    call FarCall
     xor a
     ld [wNative], a
     ld [wNative + 1], a
@@ -408,6 +459,11 @@ PaperTick:
     add 4
 .store
     ld [hl], a
+    ld a, 2
+    ld [wDirtyPaper], a
+    ld a, [wFlat]
+    and a
+    ret z
     jp MarkShades
 
 ; Write one character tile at HL.
@@ -608,47 +664,66 @@ CaptionSoon:
     ld [wLaterText + 1], a
     ldh a, [hBank]
     ld [wLaterBank], a
-    ld a, 7
+    ld a, LOW(MapPaper + 33)
+    ld [wLaterRow], a
+    ld a, 6
     ld [wLater], a
     ret
+; 6 draws the edge, 5 to 3 clear the rows, 2 writes six letters at a time
+; until the words end, and 1 slides the paper up.
 CaptionWrite:
     ld hl, wLater
-    dec [hl]
     ld a, [hl]
-    jr z, .raise
-    cp 6
+    cp 2
+    jr z, .letters
+    dec [hl]
+    jr c, .raise
+    sub 2
+    cp 4
     jr z, .rule
-    dec a
-    jr z, .second
-    dec a
-    jr z, .first
-    ; 5 to 3 clear the rows, one more than the words need
     swap a
     add a
     ld l, a
     ld h, HIGH(MapPaper)
     ld a, TILE_SPACE
-    jr .fill
+    jp FillRow
 .rule
     ld hl, MapPaper
     ld a, TILE_RULE
-.fill
     jp FillRow
-.first
-    ld hl, MapPaper + 33
-    jr .print
-.second
-    ld hl, MapPaper + 65
-.print
+.letters
     ldh a, [hBank]
     push af
     ld a, [wLaterBank]
     call SetBank
-    ld a, [wLaterText]
+    ld hl, wLaterText
+    ld a, [hli]
+    ld d, [hl]
     ld e, a
-    ld a, [wLaterText + 1]
-    ld d, a
-    call PrintLine
+    ld a, [wLaterRow]
+    ld l, a
+    ld h, HIGH(MapPaper)
+    ld c, 6
+.letter
+    ld a, [de]
+    inc de
+    cp 32
+    jr c, .stop
+    add 96
+    call PokeVideo
+    inc hl
+    dec c
+    jr nz, .letter
+    jr .pause
+.stop
+    ld l, LOW(MapPaper + 65)
+    and a
+    jr nz, .pause
+    ld a, 1
+    ld [wLater], a
+.pause
+    ld a, l
+    ld [wLaterRow], a
     ld a, e
     ld [wLaterText], a
     ld a, d
@@ -800,17 +875,18 @@ BitAt:
     jr nc, .near
     inc h
 .near
-    ld a, 1
-    inc d
-.shift
-    dec d
-    jr z, .done
-    add a
-    jr .shift
-.done
-    ld b, a
+    push hl
+    ld a, d
+    add LOW(.masks)
+    ld l, a
+    ld a, 0
+    adc HIGH(.masks)
+    ld h, a
+    ld b, [hl]
+    pop hl
     pop de
     ret
+.masks: db 1, 2, 4, 8, 16, 32, 64, 128
 FlagTest:                ; not zero when set
     ld hl, wFlags
 BitTest:

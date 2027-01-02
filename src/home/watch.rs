@@ -50,7 +50,7 @@ impl Watch {
         let w = c.work();
         let at = |n: &str| s.at(n) - 0xc000;
         let byte = |n: &str| w[at(n)];
-        if byte("wDirtyShade") != 0 {
+        if byte("wDirtyShade") != 0 || byte("wDirtyPaper") != 0 {
             self.unsettled += 1;
             if self.unsettled > PATIENCE {
                 self.bad_shades

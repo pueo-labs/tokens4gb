@@ -31,6 +31,9 @@ wFace: db                ; 0 east, $20 west
 wPose: db                ; 0 stand, 1 walk, 2 hurry, 3 sit, 4 look up
 wStride: db
 wStill: db               ; frames without input, saturating
+wLift: db                ; how high the seat under the walker is
+wSeat: db                ; the height of the seat being used
+wSeatX: dw
 wSitTime: dw             ; frames seated this time
 wCam: dw
 wCamGoal: dw
@@ -57,6 +60,7 @@ wSailPage: db
 wSailStill: db
 wFade: db                ; 0 clear to 3 black
 wDirtyShade: db
+wDirtyPaper: db          ; the same when only the paper moved
 wDusk: db                ; extra steps of dark for the scenery alone
 wDirtyRow: db
 wFlat: db                ; constant palette screens
@@ -73,10 +77,8 @@ wFrozen: db              ; 1 while a script owns the walker
 wHideWalker: db
 wPrompt: db              ; entity index plus one under the walker
 wPlate: db               ; frames left for a caption
-wWindLeaf: db
-wWorldEnd:
 
-DEF FX_COUNT EQU 8
+DEF FX_COUNT EQU 10
 DEF FX_SIZE EQU 12
 SECTION "Effects", WRAM0
 wFx: ds FX_COUNT * FX_SIZE
@@ -105,7 +107,9 @@ hHeld: db
 hNew: db
 hQueue: db
 hObject: db
+hObjectLast: db
 hPaperY: db
+hPaperTop: db            ; objects with their foot below this line are covered
 hLight: dw               ; object palettes for the next frame
 hTmp: ds 4
 
