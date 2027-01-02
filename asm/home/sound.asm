@@ -152,6 +152,9 @@ SoundHum:                ; A = 1 when Wick joins in
     ret
 
 ; A = effect. Tones borrow the second voice, hisses borrow the noise.
+; Interrupts stay on: every line of the picture needs one, and the first
+; version held them off for long enough to lose a line of sky at each step.
+; The wait is cleared first and set last, so the player never sees half a pointer.
 SoundEffect:
     push hl
     push de
@@ -161,31 +164,33 @@ SoundEffect:
     ld hl, EffectTable
     add hl, de
     add hl, de
-    di
     ldh a, [hBank]
-    ld b, a
+    push af
     ld a, MUSIC_BANK
-    ld [RomBank], a
+    call SetBank
     ld a, [hli]
     ld h, [hl]
     ld l, a
     ld a, [hli]
     and a
-    ld de, wToneWait
+    ld bc, wToneWait
     jr z, .tone
-    ld de, wHissWait
+    ld bc, wHissWait
 .tone
-    ld a, 1
-    ld [de], a
-    inc de
-    ld a, l
-    ld [de], a
-    inc de
-    ld a, h
-    ld [de], a
-    ld a, b
-    ld [RomBank], a
-    ei
+    ld d, h
+    ld e, l
+    ld h, b
+    ld l, c
+    xor a
+    ld [hli], a
+    ld a, e
+    ld [hli], a
+    ld [hl], d
+    dec hl
+    dec hl
+    ld [hl], 1
+    pop af
+    call SetBank
     pop bc
     pop de
     pop hl

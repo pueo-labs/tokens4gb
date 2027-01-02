@@ -448,6 +448,7 @@ CameraGoal:
     ld [wCamGoal + 1], a
     ret
 
+DEF CAM_REST EQU 10
 CameraTick:
     call CameraGoal
     ld hl, wCam
@@ -466,7 +467,23 @@ CameraTick:
     sbc d
     ld h, a
     or l
-    ret z
+    jr z, .still
+    ; Never straight from one way to the other. A turn at the end of a stroll
+    ; used to push the picture one pixel out and back in a single frame.
+    ld a, h
+    and $80
+    ld c, a
+    ld a, [wCamWay]
+    cp c
+    jr z, .sure
+    ld a, [wCamRest]
+    cp CAM_REST
+    jr c, .still
+    ld a, c
+    ld [wCamWay], a
+.sure
+    xor a
+    ld [wCamRest], a
     bit 7, h
     jr nz, .back
     ; step = min(distance, 1 or 2)
@@ -507,6 +524,13 @@ CameraTick:
     ld a, e
     ld [hli], a
     ld [hl], d
+    ret
+.still
+    ld hl, wCamRest
+    ld a, [hl]
+    cp CAM_REST
+    ret z
+    inc [hl]
     ret
 
 ; Derive every layer's scroll from the camera.

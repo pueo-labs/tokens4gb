@@ -37,6 +37,8 @@ wSeatX: dw
 wSitTime: dw             ; frames seated this time
 wCam: dw
 wCamGoal: dw
+wCamWay: db              ; $80 when it last moved west
+wCamRest: db             ; frames since it moved, up to CAM_REST
 wColumnL: db
 wColumnR: db
 wColumns: db             ; level width in tiles

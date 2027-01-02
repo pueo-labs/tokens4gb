@@ -163,6 +163,15 @@ fn picture_held(p: &Player, what: &str) -> (u64, u64) {
             w.bad_objects.len()
         );
     }
+    if let Some(first) = w.bad_screens.first() {
+        panic!(
+            "{what}: {} frames with a line drawn too late, {first}",
+            w.bad_screens.len()
+        );
+    }
+    if let Some(first) = w.bad_jolts.first() {
+        panic!("{what}: {} jolts, {first}", w.bad_jolts.len());
+    }
     (w.shades, w.objects)
 }
 
@@ -261,6 +270,59 @@ fn objects_are_never_spoiled(k: &Kit) -> Outcome {
     rom[at + old.len()..at + 14].fill(0);
     let (_, bad) = scan(&rom).unwrap();
     assert!(bad > 50, "the old camera sum spoiled only {bad} frames");
+    Pass
+}
+
+/// Every line gets its own scroll and shade in time, and the picture never
+/// twitches, whatever the walker and the sound are doing.
+fn no_line_is_late(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let scan = |rom: &[u8]| {
+        let save = k.save_with(&[("wUnderway", &[1]), ("wAtPlace", &[4]), ("wWalks", &[1])]);
+        let c = Console::start(&core_path("gambatte").unwrap(), rom, Some(&save)).unwrap();
+        let mut p = Player::new(c, &k.sym);
+        p.watch = Some(Watch::new());
+        p.begin(false);
+        p.walk_to(400, false);
+        // Turn round while the camera is still catching up.
+        for n in [9, 14, 24, 40] {
+            p.hold(pad::LEFT, n);
+            p.hold(pad::RIGHT, n + 20);
+            p.hold(0, n / 2);
+        }
+        p.walk_to(520, true);
+        let w = p.watch.as_ref().unwrap();
+        (w.screens, w.bad_screens.len(), w.bad_jolts.len())
+    };
+    let (seen, late, jolts) = scan(&k.plain.rom);
+    assert!(seen > 500, "only {seen} frames compared");
+    assert_eq!((late, jolts), (0, 0), "of {seen} frames");
+    // Known bad: hold interrupts off for half a line in every sound, as the
+    // game once did.
+    let mut rom = k.plain.rom.clone();
+    let at = k.sym.in_image("SoundEffect");
+    assert_eq!(rom[at..at + 3], [0xe5, 0xd5, 0xc5]);
+    let free = 0x3fc0;
+    assert!(rom[free..free + 16].iter().all(|b| *b == 0xff));
+    rom[free..free + 11].copy_from_slice(&[
+        0xf3, 0xe5, 0xd5, 0xc5, 0x06, 14, 0x05, 0x20, 0xfd, 0xfb, 0xc3,
+    ]);
+    rom[free + 11..free + 13].copy_from_slice(&(at as u16 + 3).to_le_bytes());
+    rom[at] = 0xc3;
+    rom[at + 1..at + 3].copy_from_slice(&(free as u16).to_le_bytes());
+    let (_, late, _) = scan(&rom);
+    assert!(late > 3, "only {late} late lines noticed");
+    // Known bad: a camera that turns on the spot.
+    let mut rom = k.plain.rom.clone();
+    let at = k.sym.in_image("CameraTick");
+    let rest = (at..at + 80)
+        .find(|&i| rom[i..i + 2] == [0xfe, 10])
+        .unwrap();
+    rom[rest + 1] = 0;
+    let (_, _, jolts) = scan(&rom);
+    assert!(jolts > 0, "no jolt noticed");
     Pass
 }
 
@@ -1022,7 +1084,7 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 21] = [
+const TESTS: [Test; 22] = [
     ("old_saves_are_carried_over", old_saves_are_carried_over),
     (
         "things_stay_as_they_were_left",
@@ -1048,6 +1110,7 @@ const TESTS: [Test; 21] = [
     ("select_stops_wick", select_stops_wick),
     ("mashing_does_no_harm", mashing_does_no_harm),
     ("bad_rules_are_refused", bad_rules_are_refused),
+    ("no_line_is_late", no_line_is_late),
     ("a_silent_walk_is_allowed", a_silent_walk_is_allowed),
     (
         "every_place_has_its_own_music",
