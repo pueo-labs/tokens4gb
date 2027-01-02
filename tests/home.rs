@@ -766,7 +766,16 @@ impl Search {
                 told(dice, &past, &mut n, at as usize);
                 (n, Some(at))
             };
-            let f = fields(&past, &tonight, place);
+            let mut f = fields(&past, &tonight, place);
+            // What was said lately is made up too, or the first of every handful
+            // of lines would be the only one. Other dice, so that these change
+            // nothing else.
+            let lately = &mut Dice(seed.wrapping_mul(0xd6e8_feb8_6659_fd93) | 1);
+            let evening = past.len() as u32 + 1;
+            for (name, n) in [("wWickAge", 99), ("wSmallAge", 400)] {
+                let ages = (0..n).map(|_| lately.roll(evening) as u8).collect();
+                f.push((name, ages));
+            }
             let f: Vec<(&str, &[u8])> = f.iter().map(|(n, v)| (*n, &v[..])).collect();
             let core = core_path("gambatte").unwrap();
             let c = Console::start(&core, rom, Some(&k.save_with(&f))).unwrap();
