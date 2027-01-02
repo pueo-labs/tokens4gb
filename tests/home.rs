@@ -923,7 +923,7 @@ fn false_lines_are_caught(k: &Kit) -> Outcome {
             (
                 "MoleTalk.again always MoleTalk.knows",
                 "My relief is here",
-                15,
+                74,
             ),
             ("OwlTalk always OwlTalk.again", "", 44),
             ("Owl forgets what was found", "", 0),

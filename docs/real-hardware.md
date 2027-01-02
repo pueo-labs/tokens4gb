@@ -4,7 +4,7 @@ Nobody has run this on real hardware yet. Everything below the next section was 
 
 ## Make the image
 
-RGBDS 1.0.4 or newer and a Rust toolchain are all that is needed.
+RGBDS 1.0.5 (the version it is built and tested with) and a Rust toolchain are all that is needed.
 
 ```
 cargo run --release -- home --cartridge

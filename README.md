@@ -46,9 +46,9 @@ Words close with A or a direction. Saving happens by itself.
 Measured, by playing the real image through its buttons in two emulators (`cargo test --release --test home`; it needs the gambatte and sameboy libretro cores, and says so when one is missing):
 
 - No frame is missed in the full walks the tests play.
-- Every line in the game has a condition in [src/home/truth.rs](src/home/truth.rs), and a diary kept from the screen and the buttons checks it whenever the line is shown. Faults are planted on purpose, and the test fails if they get through.
+- Every line in the game is listed in [src/home/truth.rs](src/home/truth.rs), as always true or true under a written condition, and a diary kept from the screen and the buttons checks it whenever the line is shown. Faults are planted on purpose, and the test fails if they get through.
 - Saves survive a cut at many points of a write, and cartridges from the four older layouts are read.
-- Over 25 simulated evenings no remark by Wick comes back within five evenings. Conversations that belong to a game or to a kind of weather may.
+- Over 25 simulated evenings no remark by Wick comes back within five evenings. Signs, menus, the rules of the small games and Nan's good night may.
 
 Not measured: **nobody has listened to it.** The score is checked for time, pitch range and level, and that is all. No person has been timed or watched playing it. It has never run on a console, and the image that is built here leaves the boot logo blank. How it is made is in [docs/design.md](docs/design.md).
 
