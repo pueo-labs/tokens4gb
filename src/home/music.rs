@@ -52,11 +52,16 @@ pub const SONGS: &[Song] = &[
         id: "SONG_REEDS",
         tempo: 80,
         parts: [
-            "@4 o5 l4 r1 e2.d <b1 r1 r1 g2.a b1 r1 >c2.<b g2e2 a2.g f+1 r1 e2g2 f+2d+2 e1",
+            "@4 o5 l4 r1 e2.d <b1 r1 r1 g2.a b1 r1 >c2.<b g2e2 a2.g f+1 r1 e2g2 f+2d+2 e1
+             g2.e d1 r4dgb b2.a a2.>c< b2a2 g1 r1 e2g2 f+2.a g1 r1 r4ea>c< b2.a g2f+2 e1",
             "@2 o3 l8 [e r b r >e r< b r]4 [c r g r >c r< g r]2 [e r b r >e r< b r]2
-             [a r >e r a r e r<]2 [<b r>f+ r b r f+ r]2 [e r b r >e r< b r]2 [<b r>f+ r b r f+ r]1 [e r b r >e4 r4<]1",
-            "@1 o2 l2 e1 e1 e1 e1 c1 c1 e1 e1 a1 a1 b1 b1 e1 e1 b1 e1",
-            "[r2 h16h16h16r16 r4]16",
+             [a r >e r a r e r<]2 [<b r>f+ r b r f+ r]2 [e r b r >e r< b r]2 [<b r>f+ r b r f+ r]1 [e r b r >e4 r4<]1
+             [r c r g r >c< r g]2 [r g r >d r g r d<]2 [r a r >e r a r e<]2 [r e r b r >e< r b]2
+             [r c r g r >c< r g]1 [r d r a r >d< r a]1 [r e r b r >e< r b]2
+             [a r >e r a r e r<]1 [<b r>f+ r b r f+ r]1 [e r b r >e r< b r]1 [e r b r >e4 r4<]1",
+            "@1 o2 l2 e1 e1 e1 e1 c1 c1 e1 e1 a1 a1 b1 b1 e1 e1 b1 e1
+             c1 c1 g1 g1 a1 a1 e1 e1 c1 d1 e1 e1 a1 b1 e1 e1",
+            "[r2 h16h16h16r16 r4]16 [r4 h8r8 r2]8 [r2 h16h16h16r16 r4]8",
         ],
     },
     Song {

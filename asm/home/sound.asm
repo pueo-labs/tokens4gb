@@ -39,12 +39,14 @@ wHomeGrid: db            ; ticks into the eighth
 wHomeStep: db            ; eighths so far, 96 to a verse
 wHomeSang: db            ; counts the steps that sounded, for the picture
 wHomeNote: db
+wPan: db                 ; which ear hears which voice, as in rNR51
 
 SECTION "Sound", ROM0
 SoundInit:
     ld a, $80
     ldh [rNR52], a
     ld a, $ff
+    ld [wPan], a
     ldh [rNR51], a
     ld a, $77
     ldh [rNR50], a
@@ -439,6 +441,9 @@ VoiceTick:
     jp z, WaveOn
 ; Square voices. B = channel 0 or 1.
 ToneOn:
+    ld a, b
+    and a
+    call nz, PanHop
     ld a, e
     add N_VOICE
     ld l, a
@@ -492,6 +497,47 @@ ToneOn:
     ld a, [hl]
     or $80
     ldh [c], a
+    ret
+
+; The tune and the bass stay in the middle. Each note of the accompaniment hops
+; to the other ear, and the hats answer from the side it has left. The speaker
+; adds both sides, so a voice in one ear counts half there: the voices that hop
+; (pluck, soft pad, far box) and the hats are written louder in their tables to
+; make up for it. The near music box has no room for that and stays in the
+; middle, and so does every effect. Keeps BC and DE.
+PanHop:
+    ld a, e
+    add N_VOICE
+    ld l, a
+    ld h, d
+    ld a, [hl]
+    cp 2
+    jr c, PanTone
+    cp 7
+    jr nc, PanTone
+    cp 4
+    jr z, PanTone
+    cp 5
+    jr z, PanTone
+    ld hl, wPan
+    ld a, [hl]
+    and $22
+    cp $20
+    ld a, $20
+    jr nz, .side
+    ld a, $02
+.side
+    ld l, a
+    ld a, [wPan]
+    and $dd
+    or l
+    jr PanSet
+PanTone:                 ; voice two in both ears
+    ld a, [wPan]
+    or $22
+PanSet:
+    ld [wPan], a
+    ldh [rNR51], a
     ret
 
 WaveOn:
@@ -561,6 +607,25 @@ DrumOn:                  ; C = drum
     ld a, [hl]
     and a
     ret nz
+    ; hats are 2 and 3
+    ld a, c
+    sub 2
+    cp 2
+    ld a, [wPan]
+    jr nc, .middle
+    and $77
+    ld l, a
+    and $02              ; opposite the last plucked note
+    ld a, $80
+    jr nz, .side
+    ld a, $08
+.side
+    or l
+    jr .pan
+.middle
+    or $88
+.pan
+    call PanSet
     ld h, 0
     ld l, c
     add hl, hl
@@ -688,6 +753,7 @@ ToneTick:
     ld [wVoices + N_SIZE + N_STOLEN], a
     and a
     jr z, .over
+    call PanTone
     ld a, [hli]
     ldh [$ff16], a
     ld a, [hli]
@@ -733,6 +799,9 @@ HissTick:
     ld [wVoices + N_SIZE * 3 + N_STOLEN], a
     and a
     ret z
+    ld a, [wPan]
+    or $88
+    call PanSet
     ld a, [hli]
     ldh [$ff21], a
     ld a, [hli]
@@ -1067,16 +1136,16 @@ SECTION "Voices", ROM0
 VoiceTable:
     db $80, $b4, 1, 1    ; glass
     db $40, $a5, 2, 1    ; reed
-    db $00, $72, 2, 0    ; pluck
-    db $80, $67, 1, 1    ; soft pad
+    db $00, $e1, 2, 0    ; pluck, in one ear
+    db $80, $c4, 1, 1    ; soft pad, in one ear
     db $80, $a7, 3, 1    ; whistle
     db $40, $c3, 1, 0    ; music box
-    db $40, $83, 1, 0    ; the same box, further off
+    db $40, $e2, 1, 0    ; the same box, further off, in one ear
 DrumTable:
     db $61, $56          ; k
     db $51, $43          ; s
-    db $21, $12          ; h
-    db $32, $21          ; o
+    db $31, $12          ; h, in one ear
+    db $42, $21          ; o, in one ear
     db $41, $64          ; t
     db $0a, $31          ; w, a breath of wind
 WaveTable:
