@@ -4,6 +4,8 @@ From authored scenes to a finished kit for the original Game Boy. [Issue #1](htt
 
 ## Where the project stands
 
+**2027-01-02:** one game is finished. A Song for the Walk Home is built by `cargo run --release -- home`: six places, 27 postcards, friends whose stories end, a companion made of written rules, sound in four channels and a battery save. It plays from boot to its ending in two emulators with no late frame in the tested walks. No person has listened to it or played it, and it has not run on a console. The table below is about the earlier experiments.
+
 | Works in the replay core | Not shown yet |
 | --- | --- |
 | Walk Home, its previous-walk ring and living postcard, played by controller and compared pixel by pixel | Any trained model, tokenizer or generated token on the cartridge |
@@ -63,6 +65,8 @@ A player chooses a prompt or types one, sees progress, reads the text and cancel
 *Needs 3 for the live model. The lifecycle can start after 2 with a fixture.*
 
 ### 5. First full game
+
+**Status 2027-01-02:** done in two emulators, in a gentler form than planned here: nothing closes and nothing is lost, and the choices are whom to stop for and which tunes to carry. Still open: a listener, players and a console.
 
 Walk Home gets its original score and becomes a game with decisions: limited daylight, routes that close, things to carry or leave, and endings that depend on them. A walk with a postcard at the end is not enough by itself. The shelter's line about this walk is authored or chosen by rules. The card shows at once and leaving is always immediate.
 

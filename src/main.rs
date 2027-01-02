@@ -76,6 +76,8 @@ fn report(mut reader: impl Read) -> Result<String, String> {
     let layout = inspect(&rom)?;
     let boot = if rom[0x104..0x134] == [0; 48] {
         "blank logo field, stock DMG boot unsupported"
+    } else if rom::home::build::boot_check(&rom).is_ok() {
+        "logo and header sum are what a DMG boot ROM compares"
     } else {
         "logo and boot compatibility unchecked"
     };
@@ -97,7 +99,22 @@ fn run() -> Result<String, String> {
             report(File::open(Path::new(path)).map_err(|e| e.to_string())?)
         }
         [cmd] if cmd == "lowwater" => rom::lowwater::format_cli_report(),
-        _ => Err("usage: rom inspect PATH | rom lowwater".into()),
+        [cmd, dir] if cmd == "home-art" => {
+            rom::home::build::preview(Path::new(dir)).map(|()| "art written".into())
+        }
+        [cmd, rest @ ..] if cmd == "home" && rest.len() < 2 => {
+            let boot = match rest.first() {
+                None => false,
+                Some(f) if f == "--cartridge" => true,
+                Some(_) => return Err("usage: rom home [--cartridge]".into()),
+            };
+            rom::home::build::build(Path::new("."), Path::new("target/home"), boot)
+                .map(|b| b.report)
+        }
+        _ => Err(
+            "usage: rom inspect PATH | rom lowwater | rom home [--cartridge] | rom home-art DIR"
+                .into(),
+        ),
     }
 }
 

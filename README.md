@@ -10,13 +10,61 @@ We want you to say "wow, I had no idea it could do that", and then to carry it a
 
 Tokens4GB is games, apps and the tools to make your own, in assembly for a stock DMG cartridge.
 
-**Where it is today.** Early, and honest about it. Authored SM83 prototypes, no language model yet. Controller replays run in one DMG emulator core from cartridge entry and skip the boot ROM. Walk Home is silent. The optional Low Water cartridge has four-channel music and a small selector with hand-written weights. No generated token, kernel timing, stock boot or hardware pass is claimed.
+**Where it is today.** One finished game, played in emulators only, and a few experiments. [A Song for the Walk Home](#a-song-for-the-walk-home) is complete. Its sound has not been heard by a person, and it has never run on a console. The silent walk below it is the first experiment: its controller replay reaches three different shelter postcards in a DMG emulator from cartridge entry and skips the boot ROM. There is no language model, generated token, stock boot or hardware pass.
 
 This is independent homebrew, not affiliated with or endorsed by the hardware makers.
 
 [Roadmap](ROADMAP.md) · [Design guide](docs/design-guide.md) · [Hardware budget](docs/hardware-budget.md) · [Model plan](docs/model-plan.md) · [Prior art](docs/prior-art.md)
 
-## Walk home
+## A Song for the Walk Home
+
+An original game for the 1989 Game Boy. You are a small turtle, just off the last ferry, and the rest of the way home is on foot. It is evening, it is about ten minutes, and there is soup.
+
+| Dusk at the ferry | A snow evening | The song you brought home |
+| --- | --- | --- |
+| ![The turtle on the footbridge, mirrored in the water](docs/frames/home-ferry.png) | ![The orchard under snow](docs/frames/home-snow.png) | ![Lanterns over the dark lake, and Nan listening](docs/frames/home-song.png) |
+
+Six places lie between the boat and the lake house. In each of them something answers when you stop: a bell, a choir of frogs, a mole who signals by ear, a mitten with no hand in it. What you find becomes a postcard with a tune, and you may carry one tune from each place. At the end you sit down on the jetty, and the machine plays them in order as one song. You can also carry nothing. That is a song too.
+
+Come back and it is another evening. It rains, or it snows, or stars fall. The neighbours have news, and the news goes somewhere: by the third week somebody has a goose. Nobody keeps score, nothing can be lost, and a small light called Wick may come along and remember how you walk.
+
+### Why it belongs on this machine
+
+- **It is the size of a walk.** A screen for one person, four shades for an evening, and a switch you can turn off at any bench. The cartridge holds the place.
+- **The lake is real.** An interrupt at the end of every line turns the picture over below the waterline and lets it sway. Hills, moon, windows and even the title are mirrored live.
+- **Your feet are in the band.** Each step plays a note of the chord that is sounding. The song at the end has your steps in it.
+- **Wick is an agent in native code.** It looks, picks one of seven permitted actions, has that checked and sees what came of it. It is written rules. No model runs on this cartridge, nothing was trained, and every line was written beforehand. See [docs/companion.md](docs/companion.md).
+
+### Play
+
+~~~sh
+cargo run --release -- home
+~~~
+
+That needs Rust and [RGBDS](https://rgbds.gbdev.io) (built and tested with 1.0.5), and writes `target/home/walkhome.gb`. Open it in a Game Boy emulator that starts without a boot ROM. For a console, read [docs/real-hardware.md](docs/real-hardware.md) first.
+
+| Button | |
+| --- | --- |
+| Left, Right | walk; hold **Up** to lift a step an octave, **B** to hurry |
+| **A** | greet what the small sign points at, or hum |
+| **Down** | sit; stay a while and something happens |
+| **Start** | the song so far, save and rest |
+| **Select** | ask Wick to hush, or to come out again |
+
+Words close with A or a direction. Saving happens by itself.
+
+### What is measured and what is not
+
+Measured, by playing the real image through its buttons in two emulators (`cargo test --release --test home`; it needs the gambatte and sameboy libretro cores, and says so when one is missing):
+
+- No frame is missed in the full walks the tests play.
+- Every line in the game is listed in [src/home/truth.rs](src/home/truth.rs), as always true or true under a written condition, and a diary kept from the screen and the buttons checks it whenever the line is shown. Faults are planted on purpose, and the test fails if they get through.
+- Saves survive a cut at many points of a write, and cartridges from the four older layouts are read.
+- Over 25 simulated evenings no remark by Wick comes back within five evenings. Signs, menus, the rules of the small games and Nan's good night may.
+
+Not measured: **nobody has listened to it.** The score is checked for time, pitch range and level, and that is all. No person has been timed or watched playing it. It has never run on a console, and the image that is built here leaves the boot logo blank. How it is made is in [docs/design.md](docs/design.md).
+
+## Walk home, the first experiment
 
 | The bridge | By the reeds | Straight home | After waiting |
 | --- | --- | --- | --- |

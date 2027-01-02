@@ -45,3 +45,7 @@ jobs:
           cargo clippy --manifest-path replay/Cargo.toml --frozen --all-targets -- -D warnings
           cargo test --manifest-path replay/Cargo.toml --frozen
           sh verify-frames.sh
+      - name: Build the full game and check its image
+        run: |
+          cargo run --frozen -- home
+          cargo test --frozen --test home
