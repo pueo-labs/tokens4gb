@@ -1,0 +1,4 @@
+# `cargo t4 VERB` is the maker tools, with the same verbs in every Tokens4 kit.
+# --locked makes Cargo.lock authoritative: a stale lockfile fails instead of changing.
+[alias]
+t4 = "run --locked --release --quiet --bin t4 --"
