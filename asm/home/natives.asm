@@ -566,6 +566,7 @@ ShakeTree:
     ld [wGame], a        ; frames until the last apple lands
 .wait
     push bc
+    call CrownTick
     call WorldFrame
     pop bc
     ld hl, wGame
@@ -590,8 +591,6 @@ ShakeTree:
     bit PadA, a
     jr z, .wait
     ld [hl], 24
-    ld a, SFX_RUSTLE
-    call SoundEffect
     push bc
     ld hl, .drops - 1
     ld b, 0
@@ -625,16 +624,121 @@ ShakeTree:
     ld a, 11
     ld [hli], a
     ld [hl], 0
-    call SpawnEffect
+    call SpawnEffect     ; the apple first: leaves only fill what is free
+    call TreeShakes
     pop bc
     dec c
     jr .wait
 .falling
-    ld a, [hl]
-    and a
+    ld a, [hli]          ; the last apple down, and the crown at rest
+    or [hl]
     jr nz, .wait
     jp Good
 .drops: db 2, 14, -14, 8, -6
+
+; The crown gives a jerk: two tufts of it jump aside and back, and leaves come
+; loose. The three rows the crowns are in rock to and fro for a moment: in the
+; orchard the train's layer is free, so they borrow that.
+DEF CROWN_ROW EQU 8
+DEF CROWN_TIME EQU 20
+CrownTick:
+    ld hl, wGame + 1
+    ld a, [hl]
+    and a
+    ret z
+    dec [hl]
+    ld a, RATE_MAIN
+    jr z, CrownRows
+    ld a, [hl]
+    ld b, 1
+    bit 2, a             ; four frames each way
+    jr nz, .over
+    ld b, -1
+.over
+    ld a, [wRates + RATE_MAIN]
+    add b
+    ld [wRates + RATE_TRAIN], a
+    ret
+CrownRows:
+    ld hl, wRowRate + CROWN_ROW
+    ld [hli], a
+    ld [hli], a
+    ld [hl], a
+    ret
+TreeShakes:
+    ld a, [wRates + RATE_MAIN]
+    ld [wRates + RATE_TRAIN], a
+    ld a, CROWN_TIME
+    ld [wGame + 1], a
+    ld a, RATE_TRAIN
+    call CrownRows
+    ld a, SFX_RUSTLE
+    call SoundEffect
+    ld hl, .leaves
+    ld b, 4
+.each
+    push bc
+    ld de, wTemp
+    ld a, SPR_LEAF + 1
+    ld [de], a
+    inc de
+    ld a, [hli]
+    ld [de], a           ; which way it lies
+    inc de
+    xor a
+    ld [de], a
+    inc de
+    ld a, [hli]
+    ld c, a
+    rla
+    sbc a
+    ld b, a
+    ld a, [wSpeakX]
+    add c
+    ld [de], a
+    inc de
+    ld a, [wSpeakX + 1]
+    adc b
+    ld [de], a
+    inc de
+    xor a
+    ld [de], a
+    inc de
+    ld b, 6
+.byte
+    ld a, [hli]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .byte
+    push hl
+    call SpawnEffect
+    pop hl
+    pop bc
+    dec b
+    jr nz, .each
+    ret
+; attributes, dx, y, vx, vy, weight, life in pairs of frames, kind
+.leaves
+    db $00, -20, 50, 14, 0, 0, 7, 0
+    db $20, 16, 44, -14, 0, 0, 7, 0
+    db $00, -8, 64, -5, 4, 0, 44, 0
+    db $20, 10, 58, 4, 5, 0, 40, 0
+
+; A bare tree can be shaken too, as often as somebody wants to.
+ShakeBare:
+    ld a, SPR_STEP1
+    ld [wPoseFrame], a
+    call TreeShakes
+.rock
+    call CrownTick
+    call WorldFrame
+    ld a, [wGame + 1]
+    and a
+    jr nz, .rock
+    ld a, SPR_STAND
+    ld [wPoseFrame], a
+    jp Good
 
 ; ---- the swing --------------------------------------------------------------
 
