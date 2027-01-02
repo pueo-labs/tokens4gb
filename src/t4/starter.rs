@@ -149,13 +149,9 @@ fn a_power_cut_while_it_saves_loses_nothing() {
     }
 }
 
-/// The bytes above are the ones the game itself writes.
-#[test]
-fn the_game_writes_the_older_copy_only() {
-    let Some(game) = starter() else { return };
-    let mut save = vec![0xff; 0x2000];
-    save[..SIZE].copy_from_slice(&copy(4, 0));
-    let mut player = Player::new(&game, Fill::Zeros, Some(&save));
+/// Play a round that ends with one toast on the table, and the score it gave.
+fn one_toast(game: &Game, save: &[u8]) -> (Player, i64) {
+    let mut player = Player::new(game, Fill::Zeros, Some(save));
     player.play("", 60);
     player.play("start", 4);
     // One toast to the table, and then none.
@@ -165,9 +161,61 @@ fn the_game_writes_the_older_copy_only() {
     player.play("right", 55);
     let score = player.word("wScore");
     assert!(score > 0);
-    while player.read("wState") == 1 {
+    for _ in 0..2000 {
         player.play("", 1);
+        if player.read("wNewBest") == 1 {
+            break;
+        }
     }
+    player.play("", 2);
+    (player, score)
+}
+
+/// The game itself stops for ever after each byte that it saves, as if the
+/// power went there. Then it is switched on again.
+#[test]
+fn the_real_save_can_stop_after_every_byte() {
+    let Some(game) = starter() else { return };
+    let source = game.read("src/save.asm");
+    let (before, save) = source.split_once("SaveBest:").unwrap();
+    let whole = game.project.read("build/crumpet.gb").unwrap();
+    let stores = save.matches("    ld [hl").count();
+    assert_eq!(stores, 8);
+    // The older copy would be a great surprise.
+    let mut old = vec![0x5a; 0x2000];
+    old[..SIZE].copy_from_slice(&copy(4, 0));
+    old[SIZE..][..SIZE].copy_from_slice(&copy(3, 500));
+    for cut in 1..=stores {
+        let mut count = 0;
+        let lines = save.lines().map(|line| {
+            let store = line.starts_with("    ld [hl");
+            count += usize::from(store);
+            let stop = if store && count == cut {
+                "\n    jr @"
+            } else {
+                ""
+            };
+            format!("{line}{stop}\n")
+        });
+        let text: String = lines.collect();
+        game.write("src/save.asm", &format!("{before}SaveBest:{text}"));
+        game.good("build", &[]);
+        let (player, score) = one_toast(&game, &old);
+        let left = player.core.save().unwrap();
+        drop(player);
+        game.project.write("build/crumpet.gb", &whole).unwrap();
+        let wanted = if cut == stores { score } else { 0 };
+        assert_eq!(best_after(&game, &left), wanted, "after byte {cut}");
+    }
+}
+
+/// The bytes above are the ones the game itself writes.
+#[test]
+fn the_game_writes_the_older_copy_only() {
+    let Some(game) = starter() else { return };
+    let mut save = vec![0xff; 0x2000];
+    save[..SIZE].copy_from_slice(&copy(4, 0));
+    let (player, score) = one_toast(&game, &save);
     assert_eq!(player.word("wBest"), score);
     let after = player.core.save().unwrap();
     assert_eq!(after[..SIZE], copy(4, 0));
