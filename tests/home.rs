@@ -616,7 +616,7 @@ fn act(p: &mut Player, dice: &mut Dice, kinds: u32) {
     match dice.roll(kinds) {
         0..11 => {
             let more: &[u16] = [
-                &[540][..],
+                &[540, 372][..],
                 &[690],
                 &[330, 510],
                 &[370],
@@ -1495,16 +1495,29 @@ fn bells_are_even(k: &Kit) -> Outcome {
 }
 
 /// A swan, a slow card and somebody home again, each on its own evening and no
-/// sooner.
+/// sooner, and everything said about them is true.
 fn later_evenings_bring_more(k: &Kit) -> Outcome {
     if core_path("gambatte").is_none() {
         return Skipped("no gambatte core".into());
     }
-    let more = |place: u8, x: u16, walks: u8, tales: u8| {
-        let w = [walks];
-        let t = [tales, 0, 0, 0];
-        let save: [(&str, &[u8]); 3] = [("wWalks", &w), ("wMet", &[3]), ("wTales", &t)];
-        let mut p = evening(k, place, &save);
+    let visit = |place: u8, x: u16, walks: usize, swans: u32| {
+        let mut past = vec![Night::default(); walks];
+        for (i, n) in past.iter_mut().enumerate() {
+            (n.wick, n.told[0]) = (3, ((i as u32) < swans) as u32);
+        }
+        if walks > 19 {
+            past[19].cards = 1 << 26; // the snail has been met at home
+        }
+        let tonight = Night {
+            wick: 3,
+            ..Night::default()
+        };
+        let f = fields(&past, &tonight, Some(place));
+        let f: Vec<(&str, &[u8])> = f.iter().map(|(n, v)| (*n, &v[..])).collect();
+        let mut p = k.player("gambatte", Some(&k.save_with(&f))).unwrap();
+        p.diary = Some(Diary::new(past, tonight));
+        p.begin(false);
+        p.hold(0, 400);
         p.walk_to(x, false);
         for _ in 0..4 {
             p.hold(pad::A, 3);
@@ -1512,12 +1525,86 @@ fn later_evenings_bring_more(k: &Kit) -> Outcome {
             p.talk(Choice::Keep);
             p.hold(0, 20);
         }
-        p.byte("wAlbumMore")
+        let d = p.diary.take().unwrap();
+        assert!(d.wrong.is_empty(), "walk {}: {:?}", walks + 1, d.wrong);
+        (p.byte("wAlbumMore"), d.heard)
     };
+    let more = |place, x, walks, swans| visit(place, x, walks, swans).0;
     assert_eq!((more(0, 372, 4, 3), more(0, 372, 4, 2)), (1, 0), "swan");
     assert_eq!((more(0, 372, 3, 3)), 0, "swan too soon");
     assert_eq!((more(3, 487, 9, 0), more(3, 487, 8, 0)), (2, 0), "post");
     assert_eq!((more(5, 330, 19, 0), more(5, 330, 18, 0)), (4, 0), "snail");
+    for (place, x, walks, swans, words) in [
+        (
+            0,
+            372,
+            4,
+            3,
+            "A swan. It looks at you as though you were late.",
+        ),
+        (0, 372, 5, 3, "It has decided you are furniture."),
+        (
+            0,
+            372,
+            6,
+            3,
+            "It is raining. The swan has noticed, and blames you.",
+        ),
+        (
+            0,
+            372,
+            9,
+            3,
+            "White on white. It thinks you cannot see it. You nod.",
+        ),
+        (
+            0,
+            540,
+            14,
+            0,
+            "Off the boat. The other side is nice and also damp.",
+        ),
+        (
+            1,
+            690,
+            15,
+            0,
+            "I brought you some weather. It fell off at the bridge.",
+        ),
+        (
+            2,
+            510,
+            16,
+            0,
+            "The train offered. I said I was in no hurry. It left.",
+        ),
+        (
+            3,
+            370,
+            17,
+            0,
+            "That apple is still here. So is my trail. Good.",
+        ),
+        (4, 430, 18, 0, "Up is slower. So I have brought more time."),
+        (
+            5,
+            330,
+            19,
+            0,
+            "Home. I only went to see if I would come back.",
+        ),
+        (
+            5,
+            330,
+            20,
+            0,
+            "I live under the step. Third leaf. Do knock.",
+        ),
+        (0, 372, 19, 0, "Twenty. You may be a regular."),
+    ] {
+        let heard = visit(place, x, walks, swans).1;
+        assert!(heard.contains_key(words), "no {words:?} in {heard:?}");
+    }
     Pass
 }
 
