@@ -17,7 +17,7 @@ There is no failure, no timer on screen and no score. Small games can be tried a
 
 Six more cards are keepsakes for how a walk went: with company, with one place seen completely, with every seat used, with any of the last eight songs again, home in a hurry, and with a whole song.
 
-Three cards have their own evening and cannot be found before it. From the fifth walk a swan may be beside the ferry bridge, once Pell has denied it three times. From the tenth there is slow post at Quill's letter box. From the fifteenth Moss comes back the whole way, and is home under the step on the twentieth. 27 cards in all, and when the last one goes up Nan says so before anything else.
+Three cards have their own evening and cannot be found before it. From the fifth walk a swan may be beside the ferry bridge, once Pell has denied it three times. From the tenth there is slow post at Quill's letter box. From the fifteenth Moss comes back the whole way, and is home under the step on the twentieth. 27 cards in all, and when the last one goes up Nan says so that same evening.
 
 The opening letter and the first conversation teach the whole control set. The middle is free. A signpost among the reeds asks one question: the road passes the Halt and then the orchard, the lane takes them the other way round. Both lead home, and the song follows the order of places in the table either way. The end is the last seat on the jetty. Standing there is not the end, sitting down is. Then the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
