@@ -197,6 +197,7 @@ PauseMenu:
 .back
     xor a
     ldh [hNew], a
+    ld [wStarAge], a     ; nor after a rest
     ret
 .hear
     ld hl, TextTonight
@@ -916,6 +917,7 @@ TextJetty: db "The last seat. Sit", 10, "to end the walk.", 0
 ; Somebody who has said everything nods, and shows no button for it.
 PromptsSettle:
     xor a
+    ld [wStarAge], a     ; talk takes time: what fell before it is no news
     ld [wSpent], a
     ld a, [wActorCount]
     and a

@@ -1162,6 +1162,11 @@ CompanionMove:
     ld a, [de]
     add b
     ld b, a
+    ld a, [wPaperY]      ; and over a tall sheet, not on its first line
+    sub 16
+    cp b
+    jr nc, .go
+    ld b, a
 .go
     ; Close a sixteenth of the distance each frame.
     ld a, [wWickX]
