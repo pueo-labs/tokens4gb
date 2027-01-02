@@ -21,7 +21,7 @@ Three cards have their own evening and cannot be found before it. From the fifth
 
 The opening letter and the first conversation teach the whole control set. The middle is free. A signpost among the reeds asks one question: the road passes the Halt and then the orchard, the lane takes them the other way round. Both lead home, and the song follows the order of places in the table either way. The end is the last seat on the jetty. Standing there is not the end, sitting down is. Then the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
-The replay player sees everything in 7 minutes 28 seconds when it presses A at once, and in 8 minutes 55 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
+The replay player sees everything in 7 minutes 24 seconds when it presses A at once, and in 8 minutes 49 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
 
 ## No two evenings alike
 
