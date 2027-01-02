@@ -24,7 +24,7 @@ wSpent: db               ; a bit for each neighbour with nothing more to say
 wNight: db               ; 0 on the first walk, then 1 to 5 in turn
 wText: ds 64
 wSkips: db
-wGame: ds 5
+wGame: ds 8
 wGameRound: db
 wGameAt: db
 wGamePhase: db           ; 1 when it is the player's turn
@@ -52,12 +52,6 @@ WalkClear:
     ld [hli], a
     dec b
     jr nz, .more
-    ld hl, wSaid
-    ld b, SAID_SIZE
-.said
-    ld [hli], a
-    dec b
-    jr nz, .said
     inc a
     ld [wUnderway], a
     ; After the first walk, Wick is waiting at the ferry.
@@ -748,8 +742,8 @@ GateTick:
     sbc d
     ret c
     ; The end of the jetty only says what it is for, when nobody is talking.
-    ld a, [wScene]
-    cp P_HOUSE
+    ld a, [wGateAt]
+    cp LOW(JETTY_SIGN)
     jr nz, .pass
     ld a, [wCaption]
     ld hl, wLater
@@ -1014,6 +1008,7 @@ CardFound:
     ld hl, wKept
     add hl, de
     ld [hl], c
+    far_call Flourish
     jr .shown
 .memento
     ld de, AskPocket

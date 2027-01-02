@@ -16,7 +16,22 @@ SECTION "Swing", ROM0
 ; The string of a kite that is up, from its post to the knot, in four pieces.
 DEF KITE_X EQU 310
 DEF KITE_LIFT EQU 66
+; The lamp they left on for Wick, over the hill.
+WickStar:
+    ld a, FL_AWAY
+    call FlagTest
+    jr nz, .there
+    ld a, [wTales + TALE_WICK]
+    cp LINE_TALE_END - LINE_TALE + 1
+    ret c
+.there
+    ld bc, 36 << 8 | 28
+    ld d, SPR_LAMP
+    ld e, 0
+    jp PutThin
+
 DrawString:
+    call WickStar
     ld a, FL_KITE_UP
     call FlagTest
     ret z
@@ -223,18 +238,58 @@ Missed:
     ld [wResult], a
     ret
 
-; Throw a flat stone. Hold for strength. Three skips or more is a good one.
+; A way to be told what the player's hands are doing. Returns A = 1 once A has
+; been pressed, or kept down since the words closed: a short press that only
+; turned the page is let go by. 2 for any direction or B, 0 otherwise.
+; wGame counts the frames it has been down.
+DEF KEPT_DOWN EQU 16
+HandsWait:
+    call WorldFrame
+    ldh a, [hNew]
+    bit PadA, a
+    jr nz, .yes
+    and $f0 | 1 << PadB
+    jr nz, .off
+    ld hl, wGame
+    ldh a, [hHeld]
+    bit PadA, a
+    jr z, .up
+    inc [hl]
+    ld a, [hl]
+    cp KEPT_DOWN
+    jr nc, .yes
+    xor a
+    ret
+.up
+    xor a
+    ld [hl], a
+    ret
+.yes
+    ld a, 1
+    ret
+.off
+    ld a, 2
+    ret
+Left:                    ; walked off: no mistake, and nothing to say
+    ld a, 2
+    ld [wResult], a
+    ret
+
+; Throw a flat stone. Holding A leans back, as far as it goes, and the stone
+; glints for a third of a second. After that the arm tires and the lean eases
+; off again. Three skips or more is a good one.
+DEF LEAN_FULL EQU 40
+DEF LEAN_GLINT EQU 20    ; more frames at the full reach
 SkipStones:
     xor a
     ld [wSkips], a
+    ld [wGame], a
 .ready
-    call WorldFrame
-    ldh a, [hNew]
-    bit PadB, a
-    jr nz, Missed
-    bit PadA, a
+    call HandsWait
+    and a
     jr z, .ready
-    xor a
+    dec a
+    jr nz, Left
     ld [wFace], a
     ld a, SPR_UP
     ld [wPoseFrame], a
@@ -246,12 +301,34 @@ SkipStones:
     ldh a, [hHeld]
     bit PadA, a
     jr z, .throw
-    ld a, c
-    cp 40
-    jr nc, .lean
     inc c
-    jr nz, .lean
+    ld a, c
+    cp LEAN_FULL
+    jr nz, .reached
+    push bc
+    ld hl, .glint
+    call Glint
+    pop bc
+.reached
+    ld a, c
+    cp LEAN_FULL * 2 + LEAN_GLINT
+    jr c, .lean
+    ld c, 0              ; and from the beginning
+    jr .lean
+.glint: db SPR_SPARK + 1, 0, 0, 2, 0, 0, 24, 0, 0, 0, LEAN_GLINT / 2, F_TWINKLE
 .throw
+    ; How far back is it now? Up to the full reach, a while there, and down.
+    ld a, c
+    cp LEAN_FULL + 1
+    jr c, .back
+    cp LEAN_FULL + LEAN_GLINT
+    ld c, LEAN_FULL
+    jr c, .back
+    ld b, a
+    ld a, LEAN_FULL * 2 + LEAN_GLINT
+    sub b
+    ld c, a
+.back
     ; loss per touch: 18 for a flick, 2 for a full lean
     srl c
     ld a, 22
@@ -297,6 +374,163 @@ SkipStones:
     ld a, [wSkips]
     cp 3
     jp c, Missed
+    jp Good
+
+; HL = an effect whose place is counted from the walker.
+Glint:
+    ld de, wTemp
+    ld b, 12
+.byte
+    ld a, [hli]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .byte
+    ld hl, wTemp + 3
+    ld a, [wX]
+    add [hl]
+    ld [hli], a
+    ld a, [wX + 1]
+    adc 0
+    ld [hl], a
+    ld hl, wTemp + 6
+    ld a, [wY]
+    sub [hl]
+    ld [hl], a
+    call SpawnEffect
+    ld a, SFX_TICK
+    jp SoundEffect
+
+; A tune goes into the pocket: five notes leave the card, one after another.
+Flourish:
+    ld a, SFX_TWINKLE
+    call SoundEffect
+    ld c, 5
+.note
+    push bc
+    ld hl, wTemp
+    ld a, SPR_NOTE + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, c              ; 24 apart, from the left
+    swap a
+    srl a
+    ld b, a
+    ld a, c
+    swap a
+    add b
+    cpl
+    add 169
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, 84
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, -12
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, 22
+    ld [hli], a
+    ld [hl], F_SCREEN
+    call SpawnEffect
+    ld c, 6
+    call WaitFrames
+    pop bc
+    dec c
+    jr nz, .note
+    ld a, SFX_LIGHT
+    call SoundEffect
+    ld c, 34
+    call WaitFrames
+    jp ClearEffects
+
+; ---- the evening Wick goes up -------------------------------------------------
+
+WickReady:
+    ld a, [wWick]
+    and a
+    jp z, Missed
+    ld a, [wWickHome]
+    and a
+    jp nz, Missed
+    jp Good
+
+; Up, and out over the top of the screen. The walker looks after it.
+WickGoes:
+    ld a, SPR_UP
+    ld [wPoseFrame], a
+    xor a
+    call SoundHum
+    ld a, 255
+    ld [wWickGlow], a
+    ld a, WICK_RISING
+    ld [wWick], a
+    ld a, SFX_TWINKLE
+    call SoundEffect
+.rise
+    call WorldFrame
+    ldh a, [hFrame]
+    rra
+    jr c, .rise
+    ld hl, wWickY
+    dec [hl]
+    ld a, [hl]
+    add 16               ; gone when its foot is over the edge
+    jr nz, .rise
+    ld [wWick], a
+    ld a, FL_AWAY
+    call FlagSet
+    ld a, SFX_LIGHT
+    call SoundEffect
+    ld c, 120
+    call WaitFrames
+    ld a, SPR_STAND
+    ld [wPoseFrame], a
+    jp Good
+
+; A star falls, and it is not a star.
+WickComesBack:
+    call FallingStar
+    ld c, 40
+    call WaitFrames
+    ld a, FL_AWAY
+    call FlagAt
+    ld a, b
+    cpl
+    and [hl]
+    ld [hl], a
+    call CompanionArrive
+    ld a, [wX]
+    add 24
+    ld [wWickX], a
+    ld a, [wX + 1]
+    adc 0
+    ld [wWickX + 1], a
+    xor a
+    ld [wWickY], a
+    ld a, 160
+    ld [wWickGlow], a
+    ld a, SFX_TWINKLE
+    call SoundEffect
+    ld c, 100
+    call WaitFrames
+    ; the sign by the last seat is still to come
+    ld a, LOW(JETTY_SIGN)
+    ld [wGateAt], a
+    ld a, HIGH(JETTY_SIGN)
+    ld [wGateAt + 1], a
+    ld a, LOW(JettySign)
+    ld [wGateScript], a
+    ld a, HIGH(JettySign)
+    ld [wGateScript + 1], a
+    xor a
+    ld [wGateDone], a
     jp Good
 
 ; Zero clear while any effect is alive.
@@ -413,11 +647,29 @@ FrogMark:
     dw 26
     db 36
 
+; The song is four notes long at first, and grows with the evenings to seven.
+; It is always learned in three rounds.
+FrogLong:                ; A = its length
+    ld a, [wWalks]
+    ld b, 4
+    cp 2
+    jr c, .so
+    inc b
+    cp 7
+    jr c, .so
+    inc b
+    cp 14
+    jr c, .so
+    inc b
+.so
+    ld a, b
+    ret
 FrogChoir:
-    ld a, 2
+    call FrogLong
+    sub 2
     ld [wGameRound], a
     ld hl, wGame
-    ld c, 4
+    ld c, 7
 .compose
     push bc
     push hl
@@ -506,9 +758,10 @@ FrogChoir:
     call WaitFrames
     ld hl, wGameRound
     inc [hl]
-    ld a, [hl]
-    cp 5
-    jp c, .round
+    call FrogLong
+    ld hl, wGameRound
+    cp [hl]
+    jp nc, .round
     ld a, SFX_CARD
     call SoundEffect
     ld c, 30
@@ -899,7 +1152,11 @@ StarSearch:
     ld bc, 1024
     ld a, BANK(SkyMap)
     call CopyFrom
+    call SkySeen
     ld a, $7c            ; lines between the stars are invisible
+    jr z, .unseen
+    ld a, $6c            ; but not once it has been found
+.unseen
     ld [wFlatShade], a
     call MarkShades
     ld hl, .sight
@@ -919,7 +1176,11 @@ StarSearch:
     add a
     ld e, a
     ld d, 0
+    call SkySeen
     ld hl, SkyNames
+    jr z, .name
+    ld hl, SkyStays
+.name
     add hl, de
     ld a, [hli]
     ld h, [hl]
@@ -938,6 +1199,18 @@ StarSearch:
     ld [wRates], a
     ld a, [hl]
     ld [wFlatRow], a
+    ; Found already tonight: there it is, in the sight.
+    call SkySeen
+    jr z, .hidden
+    ld hl, SkyTargets
+    add hl, de
+    ld a, [hli]
+    sub 80
+    ld [wRates], a
+    ld a, [hl]
+    sub 64
+    ld [wFlatRow], a
+.hidden
     ld a, 2
     ld [wDirtyRow], a
     call FadeIn
@@ -949,6 +1222,9 @@ StarSearch:
     ldh a, [hNew]
     bit PadB, a
     jp nz, .leave
+    call SkySeen
+    ldh a, [hNew]
+    jr nz, .seen
     bit PadA, a
     jr nz, .ask
     ldh a, [hFrame]
@@ -962,11 +1238,17 @@ StarSearch:
     jr c, .steer
 .ask
     call .advise
+    jr .steer
+.seen                    ; nothing left to ask for: A goes back too
+    bit PadA, a
+    jr nz, .leave
 .steer
     ldh a, [hHeld]
     ld b, a
     and $f0
     call nz, .move
+    call SkySeen
+    jr nz, .look
     ld a, [wGame]
     call .aim
     jr nc, .lost
@@ -1037,11 +1319,17 @@ StarSearch:
     jr nc, .other
     ld a, [wGame]
     cp e
-    ret z                ; that is the one: hold still
     ld hl, SkyOthers
+    jr nz, .named
+    call SkySeen
+    ret z                ; that is the one: hold still
+    ld hl, SkyStays
+.named
     ld a, e
     jr .say
 .way
+    call SkySeen
+    ret nz
     ld a, [wGame]
     add a
     ld e, a
@@ -1113,6 +1401,15 @@ StarSearch:
 .sight: db SPR_SIGHT + 1, 0, 0, 80, 0, 0, 56, 0, 0, 0, 0, F_SCREEN | F_WIDE
 .starts: db 90, 100, 10, 20, 110, 30, 200, 120
 
+; Zero clear when tonight's figure has been found. Keeps DE.
+SkySeen:
+    push de
+    ld a, CARD_STARS
+    ld hl, wCards
+    call BitTest
+    pop de
+    ret
+
 ; ---- falling lights -------------------------------------------------------------
 
 CountMeteors:
@@ -1179,16 +1476,16 @@ CountMeteors:
 ; ---- the mill -------------------------------------------------------------------
 
 HushMill:
+    xor a
+    ld [wGame], a
     ld c, 250
-.wait                    ; a new press, not the one that turned the page
+.wait                    ; A pressed, or kept down since the words closed
     push bc
-    call WorldFrame
+    call HandsWait
     pop bc
-    ldh a, [hNew]
-    bit PadB, a
-    jp nz, Missed
-    rra
-    jr c, .hold
+    cp 1
+    jr z, .hold
+    jp nc, Left          ; a step in any direction goes on with the walk
     dec c
     jr nz, .wait
     jp Missed
@@ -1199,8 +1496,11 @@ HushMill:
     call WorldFrame
     pop bc
     ldh a, [hHeld]
-    rra
-    jr nc, .stirred
+    ld b, a
+    and $f0
+    jr nz, .gone
+    bit PadA, b
+    jr z, .stirred
     inc c
     ld a, c
     cp 50
@@ -1227,6 +1527,11 @@ HushMill:
     jr c, .wait          ; a tap is not a hush, and costs nothing
     call .wake
     jp Missed
+.gone
+    ld a, c
+    cp 50
+    call nc, .wake
+    jp Left
 .wake
     xor a
     ld [wSailStill], a
@@ -1637,19 +1942,7 @@ FinaleWords:
     jr z, .alone
     ld a, [wWickHome]
     and a
-    jr nz, .alone
-    ld a, [wNight]
-    cp 2
-    jr c, .both
-    ld hl, NanSaucer
     jr z, .both
-    cp 4
-    jr z, .both
-    cp 5
-    ld hl, NanSoup
-    jr z, .both
-    ld hl, NanBoth
-    jr .both
 .alone
     ld hl, NanAlone
 .both
@@ -1660,6 +1953,25 @@ FinaleWords:
     call NewAwards
     xor a
     ld [wUnderway], a
+    ld [wGame + 3], a    ; 1 when the album is full, and was not before
+    ld hl, wAlbum
+    ld a, [hli]
+    and [hl]
+    inc hl
+    and [hl]
+    inc a
+    jr nz, .gaps
+    ld a, [wAlbumMore]
+    cp 7
+    jr c, .gaps
+    ld hl, wTaleAlbum
+    ld a, [hl]
+    and a
+    jr nz, .gaps
+    inc a
+    ld [hl], a
+    ld [wGame + 3], a
+.gaps
     call SaveStore
     ld hl, ScriptHeld
     ld a, [wSaveState]
@@ -1674,6 +1986,12 @@ FinaleWords:
     jr z, .end
     ld hl, ScriptEnd
 .end
+    push hl
+    ld a, [wGame + 3]
+    and a
+    ld hl, NanAlbum
+    call nz, SubScript
+    pop hl
     call SubScript
     call PaperClose
     call GiveAwards
@@ -1890,6 +2208,11 @@ GiveAwards:
 WalkRecord:
     ld hl, wWalks
     call Bump
+    ld hl, wEvening      ; round and round, and never 0
+    inc [hl]
+    jr nz, .evening
+    inc [hl]
+.evening
     ; songs move down one
     ld hl, wSongs + 7 * 6 - 1
     ld de, wSongs + 8 * 6 - 1
@@ -1921,13 +2244,15 @@ WalkRecord:
     inc c
 .moored
     push bc
-    ld a, FL_KITE
+    ld a, FL_KITE_UP     ; whether or not anybody touched the string
     call FlagTest
     pop bc
     jr z, .tied
     set 1, c
 .tied
-    ld a, c
+    ld a, [wDeeds]
+    and 1 << 1           ; nobody takes it down
+    or c
     ld [wDeeds], a
     ld hl, wCards
     ld de, wLastCards
@@ -2092,6 +2417,11 @@ SkyNames: dw .0, .1, .2, .3
 .1: db "Tonight the Heron", 10, "has wandered off.", 0
 .2: db "Tonight the Kettle", 10, "is nowhere at all.", 0
 .3: db "Tonight the Boat", 10, "has slipped away.", 0
+SkyStays: dw .0, .1, .2, .3
+.0: db "The Turtle. Found,", 10, "and staying put.", 0
+.1: db "The Heron. Found,", 10, "and less sulky.", 0
+.2: db "The Kettle. Found,", 10, "and on the boil.", 0
+.3: db "The Boat. Found,", 10, "and tied up well.", 0
 SkyFound: db "There. Exactly", 10, "where it is.", 0
 SkyOthers: dw .0, .1, .2, .3
 .0: db "Quill: The Turtle.", 10, "That one behaves.", 0

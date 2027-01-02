@@ -12,6 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The story as it is written. What the lines say and how the flags count is
 /// read from here. What they mean is not.
 pub const STORY: &str = include_str!("../../asm/home/story.asm");
+/// Words that come up outside the story: the telescope, menus, signs.
+pub const ELSEWHERE: [&str; 2] = [
+    include_str!("../../asm/home/natives.asm"),
+    include_str!("../../asm/home/rooms.asm"),
+];
 
 const SECOND: u32 = 60;
 /// The seat of each place, none in the orchard.
@@ -50,18 +55,20 @@ pub struct Night {
     pub ignored: u32,
     pub followed: u32,
     pub frames: u32,
-    /// Steps told tonight of the four stories that go on from walk to walk.
-    pub told: [u32; 4],
+    /// Steps told tonight of the stories that go on from walk to walk.
+    pub told: [u32; 5],
     /// Promised Bram to look, the frogs another night, and nobody the letter.
     pub promise: bool,
     pub later: bool,
     pub let_lie: bool,
     /// Wick was asked into the shell, and is there.
     pub hush: bool,
+    /// Wick is up there, saying no.
+    pub away: bool,
 }
 
 /// The stories, by their first rows, in the order they are told.
-pub const TALES: [&[&str]; 4] = [
+pub const TALES: [&[&str]; 5] = [
     &[
         "No swans here.",
         "Found a feather.",
@@ -69,6 +76,10 @@ pub const TALES: [&[&str]; 4] = [
         "Don't look.",
         "I call it Swan.",
         "It seems happy.",
+        "No geese yet. I",
+        "Something honked",
+        "This is Goose.",
+        "Goose does",
     ],
     &[
         "Gran knitted a",
@@ -77,6 +88,10 @@ pub const TALES: [&[&str]; 4] = [
         "I saw you find",
         "It isn't lost.",
         "Gran made one",
+        "Same again next",
+        "Gran has started",
+        "I tried it on.",
+        "Look. Gran made",
     ],
     &[
         "My cousin writes.",
@@ -84,6 +99,10 @@ pub const TALES: [&[&str]; 4] = [
         "Cousin met a",
         "It was the lamp",
         "Cousin is coming",
+        "No cousin yet. I",
+        "Knocking, under",
+        "Cousin came! Up",
+        "Cousin says my",
     ],
     &[
         "Before you I lit",
@@ -92,12 +111,22 @@ pub const TALES: [&[&str]; 4] = [
         "I still look up.",
         "A star wrote",
         "I said I had one.",
+        "Another letter.",
+        "The view is good.",
+        "I said no. It is",
+    ],
+    &[
+        "Chart ten is",
+        "I asked the stars",
+        "There's a new",
+        "That small star",
     ],
 ];
 const PELL: usize = 0;
 const BRAM: usize = 1;
 const TAMSIN: usize = 2;
 const WICK: usize = 3;
+const QUILL: usize = 4;
 
 impl Night {
     fn card(&self, n: u32) -> bool {
@@ -193,6 +222,27 @@ impl Now<'_> {
     fn again(&self, night: usize) -> bool {
         self.night() == night && self.past.len() > 5
     }
+    fn same_song(&self) -> bool {
+        self.last(|l| l.kept == self.tonight.kept) && self.tonight.kept != [0; 6]
+    }
+    fn gaps(&self) -> bool {
+        self.tonight.kept.contains(&0) && self.tonight.kept != [0; 6]
+    }
+    /// The figure the telescope has lost tonight.
+    fn lost(&self, figure: usize) -> bool {
+        self.past.len() % 4 == figure
+    }
+    /// Keepsakes go into the album a moment before they are handed over.
+    fn every_card(&self) -> bool {
+        let all = self
+            .past
+            .iter()
+            .fold(self.tonight.cards, |a, n| a | n.cards);
+        all | 0x3f << 18 == 0x7ff_ffff
+    }
+    fn found_star(&self) -> bool {
+        self.tonight.card(12)
+    }
     /// The kind that follows tonight.
     fn next_night(&self) -> usize {
         self.past.len() % 5 + 1
@@ -216,6 +266,8 @@ pub const CLAIMS: &[Claim] = &[
     ("Too warm to sleep. The small lights think so too.", |n| n.night() == 2),
     ("The wind took my washing. See a sock? Be kind.", |n| n.night() == 3),
     ("It will be in your face all the way. Lean on it a bit.", |n| n.night() == 3),
+    ("Under the snow a few apples hold on. Press A: lean.", |n| n.night() == 4),
+    ("Only snow now. The tree would like to be left asleep.", |n| n.night() == 4),
     ("Snow today. I put the big kettle on. And the small one.", |n| n.night() == 4),
     ("Sit somewhere on the way. Snow is best heard so.", |n| n.night() == 4),
     ("They say the stars will fall tonight. Mind your shell.", |n| n.night() == 5),
@@ -243,6 +295,16 @@ pub const CLAIMS: &[Claim] = &[
     ("From the top then. Left, Up, Right. Low to high.", |n| n.tonight.met("Ollo")),
     ("That was it! You can hear the gap close, can't you?", |n| n.tonight.choir == 0 && !n.ever(|l| l.card(4))),
     ("There it is again. We only ever lose it between walks.", |n| n.ever(|l| l.card(4))),
+    ("Left is low. Right is high. Up is the moon, in between.", |n| n.tonight.met("Ollo")),
+    ("You know it. Left, Up, Right. We will start small.", |n| n.tonight.met("Ollo")),
+    ("Left, Up, Right. The reeds know it. Ask any of them.", |n| n.tonight.met("Ollo")),
+    ("As before. Left, Up, Right. Small phrases first.", |n| n.tonight.met("Ollo")),
+    ("Left, Up, Right. Watch our chins. They go first.", |n| n.tonight.met("Ollo")),
+    ("Lovely. One of us cried. It was the log. Logs do.", |n| n.tonight.choir > 0),
+    ("That one goes in. In where? We don't know. In.", |n| n.tonight.choir > 0),
+    ("Hear it go out? It comes back at breakfast.", |n| n.tonight.choir > 0),
+    ("Good. Now nobody can say we only croak.", |n| n.tonight.choir > 0),
+    ("We will hum that until it is worn out. So: Tuesday.", |n| n.tonight.choir > 0),
     ("Better every time. Don't tell the others I said so.", |n| n.tonight.choir > 0),
     ("Only the boat now, going nowhere very peacefully.", |n| n.tonight.boat),
     // Moss
@@ -257,7 +319,7 @@ pub const CLAIMS: &[Claim] = &[
     // boat and kite
     ("Your boat from last time. It has been here since.", |n| n.last(|l| l.boat) && !n.tonight.boat),
     ("The paper boat. It knew the way, and it got in first.", |n| n.tonight.boat),
-    ("Your kite, still up from last time. It tugs hello.", |n| n.last(|l| l.kite) && n.kite_up),
+    ("Your kite, still up from last time. It tugs hello.", |n| n.ever(|l| l.kite) && n.kite_up),
     ("The string hums in your hand. All well up there.", |n| n.kite_up),
     // the bench
     ("Something soft. A mitten. A left one.", |n| n.tonight.met("Bram")),
@@ -295,7 +357,7 @@ pub const CLAIMS: &[Claim] = &[
     ("I kept this one on so it would know what to match.", |n| n.tonight.mitten),
     ("Look. Two.", |n| n.tonight.returned && !n.ever(|l| l.returned)),
     // Quill
-    ("Ah, a second pair of eyes. I've lost a figure again.", |n| n.ever(|l| l.met("Quill"))),
+    ("Ah, a second pair of eyes. I've lost a figure again.", |n| !n.found_star() && n.ever(|l| l.met("Quill"))),
     ("You again, good. I have looked at it too long myself.", |n| n.ever(|l| l.met("Quill"))),
     ("My best assistant! Mine is the only sky that wanders.", |n| n.last(|l| l.card(12))),
     ("There you are. I kept the telescope warm for you.", |n| n.last(|l| l.card(12))),
@@ -304,17 +366,42 @@ pub const CLAIMS: &[Claim] = &[
     // Nan at the door
     ("You are wet right through. Good. The kettle is on.", |n| n.night() == 1),
     ("You are wet, and you sat down in it. Of course.", |n| n.night() == 1 && n.tonight.sat[..4] != [0; 4]),
-    ("The door was open anyway. It is that warm. Hello, you.", |n| n.night() == 2),
+    ("Shut, but only for show. It is that warm. Hello, you.", |n| n.night() == 2),
     ("Quick, before the leaves get in. Too late. Hello.", |n| n.night() == 3),
     ("Stamp your feet. I saw you come down the bank.", |n| n.night() == 4),
     ("Did you wish? No, don't say. Tell the kettle.", |n| n.night() == 5),
     ("I have kept our places at the end. Bring the song.", |n| !n.past.is_empty()),
     ("I have been saving my ears all day. Come to the water.", |n| !n.past.is_empty()),
     ("You walk past your own front door, to where the lake is.", |n| !n.tonight.door),
-    ("There you are. I had the door open and everything.", |n| !n.tonight.door),
+    ("There you are. I was behind the door, all ready.", |n| !n.tonight.door),
     // Nan at the end
     ("Six places and not one gap. I counted on my fingers.", |n| n.tonight.kept.iter().all(|k| *k > 0)),
     ("The same tunes as last time. Good. They fit you.", |n| n.last(|l| l.kept == n.tonight.kept) && n.tonight.kept != [0; 6]),
+    ("All of it! I had to change hands to keep count.", |n| n.tonight.kept.iter().all(|k| *k > 0)),
+    ("From the ferry to my own door. I saw every step.", |n| n.tonight.kept.iter().all(|k| *k > 0)),
+    ("Not one hole in it to put a mitten through.", |n| n.tonight.kept.iter().all(|k| *k > 0)),
+    ("Six. I have a finger for each, and one for tea.", |n| n.tonight.kept.iter().all(|k| *k > 0)),
+    ("That was the whole way home. My ears have sore feet.", |n| n.tonight.kept.iter().all(|k| *k > 0)),
+    ("Our old one. I had it on the tip of my tongue.", |n| n.same_song()),
+    ("I knew every bend of that. I still held on.", |n| n.same_song()),
+    ("Same as last time, and last time I hummed for days.", |n| n.same_song()),
+    ("It is worn in now. It has my shape.", |n| n.same_song()),
+    ("I asked the kettle for that one. It tries.", |n| n.same_song()),
+    ("I heard where you stopped to look. I looked too.", |n| n.gaps()),
+    ("You left some air in it. So it can breathe. Good.", |n| n.gaps()),
+    ("There was a hole in it, and I could hear the lake.", |n| n.gaps()),
+    ("That bit with no tune? I hummed. I hope you heard.", |n| n.gaps()),
+    ("Not all of it sang and all of it was you.", |n| n.gaps()),
+    ("You brought me the lake, just as it is. I know it.", |n| n.tonight.kept == [0; 6] && n.tonight.lifted() == 0),
+    ("Shh. No. That was it. That was all of it. Lovely.", |n| n.tonight.kept == [0; 6] && n.tonight.lifted() == 0),
+    ("I heard a fish. I would have missed that, with a tune.", |n| n.tonight.kept == [0; 6] && n.tonight.lifted() == 0),
+    ("Just feet. I could listen to feet all night.", |n| n.tonight.kept == [0; 6] && n.tonight.lifted() > 0),
+    ("I heard you come all the way. One foot, then a foot.", |n| n.tonight.kept == [0; 6] && n.tonight.lifted() > 0),
+    ("Bring Wick in. The moths have been asking.", |n| n.tonight.wick > 0 && !n.tonight.hush),
+    ("Come in, you two. One of you glows. No, both.", |n| n.tonight.wick > 0 && !n.tonight.hush),
+    ("Light first, then turtle. That's how we do doors.", |n| n.tonight.wick > 0 && !n.tonight.hush),
+    ("Straight past. I saw your shell go by the window.", |n| !n.tonight.door),
+    ("No knock! I had my hand on the latch and everything.", |n| !n.tonight.door),
     ("I like the quiet parts. That's you looking at things.", |n| n.tonight.kept.contains(&0) && n.tonight.kept != [0; 6]),
     ("Not one note. What a long, lovely quiet. Thank you.", |n| n.tonight.kept == [0; 6] && n.tonight.lifted() == 0),
     ("And your own feet, high and clear all the way through.", |n| n.tonight.lifted() >= 72),
@@ -405,9 +492,102 @@ pub const CLAIMS: &[Claim] = &[
     ("I still look up. Not to check. No.", |n| n.told(WICK) == 3 && n.tonight.told[WICK] == 0),
     ("A star wrote back. They have a place.", |n| n.told(WICK) == 4 && n.tonight.told[WICK] == 0),
     ("I said I had one. It walks slowly.", |n| n.told(WICK) == 5 && n.tonight.told[WICK] == 0),
-    ("No geese yet. I keep mentioning them.", |n| n.told(PELL) >= 6),
-    ("Same again next time? I'll lose it properly.", |n| n.told(BRAM) >= 6 && n.tonight.returned),
-    ("No cousin yet. I listen at the hole most evenings.", |n| n.told(TAMSIN) >= 5),
+    ("No geese yet. I keep mentioning them.", |n| n.part(PELL, 6)),
+    ("Something honked in the night. I said good evening.", |n| n.part(PELL, 7) && n.past.len() >= 8),
+    ("This is Goose. It says I sent for it. I did hint.", |n| n.part(PELL, 8) && n.past.len() >= 10),
+    ("Goose does tickets now. Mine was old. I had to get off.", |n| n.part(PELL, 9) && n.past.len() >= 12),
+    ("Same again next time? I'll lose it properly.", |n| n.part(BRAM, 6) && n.tonight.returned),
+    ("Gran has started a spare spare. I had better hurry.", |n| n.part(BRAM, 7) && n.past.len() >= 9),
+    ("I tried it on. It is too small. Or I am too Bram.", |n| n.part(BRAM, 8) && n.past.len() >= 12 && n.tonight.returned),
+    ("Gran says the bench can have it. It sits the best.", |n| n.told(BRAM) == 9 && n.tonight.told[BRAM] == 1),
+    ("I will put it back myself. I know the way there now.", |n| n.told(BRAM) == 9 && n.tonight.told[BRAM] == 1),
+    ("Look. Gran made new ones. One each hand. No spares.", |n| n.part(BRAM, 9)),
+    ("No cousin yet. I listen at the hole most evenings.", |n| n.part(TAMSIN, 5)),
+    ("Knocking, under the platform. I knocked back.", |n| n.part(TAMSIN, 6) && n.past.len() >= 9),
+    ("Cousin came! Up through the floor. It is a good hole.", |n| n.part(TAMSIN, 7) && n.past.len() >= 11),
+    ("Cousin says my trains are nicer from underneath.", |n| n.part(TAMSIN, 8) && n.past.len() >= 15),
+    ("Another letter. It says: still empty.", |n| n.part(WICK, 6) && n.past.len() >= 8),
+    ("The view is good. I asked, of what.", |n| n.part(WICK, 7) && n.past.len() >= 11),
+    ("It asks so nicely. Three letters. You can't post a no.", |n| n.part(WICK, 8) && n.place == 4),
+    ("I am going up to say it. Walk on. I know the way.", |n| n.part(WICK, 8) && n.place == 4),
+    ("I said no. It is easier in person. I cried a bit.", |n| n.part(WICK, 8) && n.place == 5 && n.tonight.away),
+    ("They left the lamp on up there. With my name on it.", |n| n.told(WICK) == 9),
+    ("Nobody walks, up there. Come on. I can smell soup.", |n| n.told(WICK) == 9 && n.place == 5),
+    ("Chart ten is done. It is a chart of where I lose them.", |n| n.part(QUILL, 0) && n.past.len() >= 6),
+    ("I asked the stars to hold still. One did. Out of spite.", |n| n.part(QUILL, 1)),
+    ("There's a new one. Small. I did not lose it. It's new.", |n| n.part(QUILL, 2) && n.told(WICK) >= 9),
+    ("That small star is on chart eleven. I wrote: RESERVED.", |n| n.part(QUILL, 3) && n.told(WICK) >= 9),
+    // and how they talk once the story is told
+    ("Goose is in charge till morning. Ask Goose.", |n| n.told(PELL) >= 10),
+    ("Swan and Goose do not speak. I carry messages.", |n| n.told(PELL) >= 10),
+    ("I said no swans. I have one. I said one goose. Well.", |n| n.told(PELL) >= 10),
+    ("Goose had a word with the lake. It is flatter now.", |n| n.told(PELL) >= 10),
+    ("I am learning to honk. Goose says: from the knees.", |n| n.told(PELL) >= 10),
+    ("Ticket? No, no. I am not allowed to ask any more.", |n| n.told(PELL) >= 10),
+    ("Goose slept on the rope. So we stay. I like it here.", |n| n.told(PELL) >= 10),
+    ("A goose. It looks at your ticket. You have none.", |n| n.place == 0 && n.told(PELL) >= 8 && n.past.len() >= 10),
+    ("It honks once. You feel you have been stamped.", |n| n.place == 0 && n.told(PELL) >= 8 && n.past.len() >= 10),
+    ("HONK, says Goose. Pell says it means good evening.", |n| n.place == 0 && n.told(PELL) >= 8 && n.past.len() >= 10),
+    ("Goose is asleep, one eye open. It is the strict eye.", |n| n.place == 0 && n.told(PELL) >= 8 && n.past.len() >= 10),
+    ("Cousin does the deep trains. I do these. We meet.", |n| n.told(TAMSIN) >= 9),
+    ("Two of us listen. Now we argue about what it was.", |n| n.told(TAMSIN) >= 9),
+    ("Cousin keeps the lamp lit for me. I let it. It's warm.", |n| n.told(TAMSIN) >= 9),
+    ("We had tea in the tunnel. It echoed. So: two teas.", |n| n.told(TAMSIN) >= 9),
+    ("Cousin bowed to a train. The train went very quiet.", |n| n.told(TAMSIN) >= 9),
+    ("Mind the hole. We are proud of it. I fell in it twice.", |n| n.told(TAMSIN) >= 9),
+    ("Evening! We both said it. We have been practising.", |n| n.told(TAMSIN) >= 9),
+    ("You walk in four. I heard you from below. Good feet.", |n| n.told(TAMSIN) >= 7 && n.past.len() >= 11),
+    ("I set out in the spring. I came the long way. Down.", |n| n.told(TAMSIN) >= 7 && n.past.len() >= 11),
+    ("Lovely dark up here. Is it always this high?", |n| n.told(TAMSIN) >= 7 && n.past.len() >= 11),
+    ("The hat? It knows the way. I only hold it up.", |n| n.told(TAMSIN) >= 7 && n.past.len() >= 11),
+    ("Two hands, two mittens. It feels like a trick.", |n| n.told(BRAM) >= 10),
+    ("I visit the bench. It asks after you. I think. It hums.", |n| n.told(BRAM) >= 10),
+    ("Gran has begun a hat. Nobody will say for who.", |n| n.told(BRAM) >= 10),
+    ("I have nothing to lose now. It is very restful.", |n| n.told(BRAM) >= 10),
+    ("These are blue. In the dark they are red. I checked.", |n| n.told(BRAM) >= 10),
+    ("Hold this apple. No. Both hands! That is how I do.", |n| n.told(BRAM) >= 10),
+    ("I lost a button. Gran went pale. I found it. Phew.", |n| n.told(BRAM) >= 10),
+    ("I can hold on with both now. I go as high as you.", |n| n.told(BRAM) >= 10 && n.tonight.card(11)),
+    ("It lives here now: one mitten, red. You sit together.", |n| n.place == 2 && n.told(BRAM) >= 9),
+    ("So you are the turtle. You look like a good sit.", |n| n.place == 3 && n.told(BRAM) >= 9 && n.past.len() >= 16),
+    ("I knit. They lose. It keeps us both out of trouble.", |n| n.place == 3 && n.told(BRAM) >= 9 && n.past.len() >= 16),
+    ("Sit by that mitten now and then. It likes the weight.", |n| n.place == 3 && n.told(BRAM) >= 9 && n.past.len() >= 16),
+    ("This one is for a signal post. Don't say I said.", |n| n.place == 3 && n.told(BRAM) >= 9 && n.past.len() >= 16),
+    ("That one is mine. Nobody is in it.", |n| n.place == 4 && n.told(WICK) >= 9),
+    ("Hello, up there. No. Still no.", |n| n.place == 4 && n.told(WICK) >= 9),
+    ("My place looks good from here.", |n| n.place == 4 && n.told(WICK) >= 9),
+    ("It blinks at me. I blink back.", |n| n.place == 4 && n.told(WICK) >= 9),
+    ("If I were up there who would I tell?", |n| n.told(WICK) >= 9),
+    ("A letter came. It only says: hello.", |n| n.told(WICK) >= 9),
+    ("I lit a wasp home. It said nothing.", |n| n.told(WICK) >= 9),
+    ("That goose stared. I felt read.", |n| n.place == 0 && n.told(PELL) >= 8 && n.past.len() >= 10),
+    ("Two moles. One has a lamp. I approve.", |n| n.place == 2 && n.told(TAMSIN) >= 7 && n.past.len() >= 11),
+    ("Gran knitted at me very kindly.", |n| n.place == 3 && n.told(BRAM) >= 9 && n.past.len() >= 16),
+    // the telescope
+    ("Quill lost the Turtle. Look about", |n| n.lost(0) && !n.found_star()),
+    ("Tonight the Heron has wandered off.", |n| n.lost(1) && !n.found_star()),
+    ("Tonight the Kettle is nowhere at all.", |n| n.lost(2) && !n.found_star()),
+    ("Tonight the Boat has slipped away.", |n| n.lost(3) && !n.found_star()),
+    ("The Turtle. Found, and staying put.", |n| n.lost(0) && n.found_star()),
+    ("The Heron. Found, and less sulky.", |n| n.lost(1) && n.found_star()),
+    ("The Kettle. Found, and on the boil.", |n| n.lost(2) && n.found_star()),
+    ("The Boat. Found, and tied up well.", |n| n.lost(3) && n.found_star()),
+    ("Quill: The Turtle. That one behaves.", |n| !n.lost(0)),
+    ("Quill: The Heron. Not lost, sulking.", |n| !n.lost(1)),
+    ("Quill: The Kettle. Always there.", |n| !n.lost(2)),
+    ("Quill: The Boat. Moored as usual.", |n| !n.lost(3)),
+    ("There. Exactly where it is.", |n| !n.found_star()),
+    ("Quill: Try further to the right.", |n| !n.found_star()),
+    ("Quill: Try further to the left.", |n| !n.found_star()),
+    ("Quill: Lower, I should think.", |n| !n.found_star()),
+    ("Quill: Higher. It likes a climb.", |n| !n.found_star()),
+    // Nan, once every card is up, and the count of walks
+    ("That is all of them. Every card there is.", |n| n.every_card()),
+    ("I shall need a longer mantelpiece and a wider Nan.", |n| n.every_card()),
+    ("Come again anyway. I am not done with the walking.", |n| n.every_card()),
+    ("All of your cards are up. The wall stopped leaning.", |n| n.every_card()),
+    ("Twenty walks. I have kept count in the flour.", |n| n.past.len() >= 20),
+    ("A goose came to tea. It has views on the cake.", |n| n.past.len() >= 21 && n.told(PELL) >= 9),
     // Nan's later letters
     ("Rain again. I have put the bucket under the music.", |n| n.again(1)),
     ("It is so warm that the butter went out for a walk.", |n| n.again(2)),
@@ -428,7 +608,7 @@ pub const CLAIMS: &[Claim] = &[
     ("Another star in my tea. I drink it faster now.", |n| n.again(5)),
     ("Moss caught the boat. By a nose. It took all night.", |n| (7..14).contains(&n.past.len())),
     ("A paper boat went by last time. It had no ticket.", |n| n.last(|l| l.boat)),
-    ("There's a kite on the hill. Yours? I waved to be safe.", |n| n.last(|l| l.kite)),
+    ("There's a kite on the hill. Yours? I waved to be safe.", |n| n.ever(|l| l.kite)),
     ("A swan. It looks at you as though you were late.", |n| n.place == 0 && n.past.len() >= 4 && n.told(PELL) >= 3 && !n.found_ever(24)),
     ("It has decided you are furniture.", |n| n.place == 0 && n.found_ever(24)),
     ("It is raining. The swan has noticed, and blames you.", |n| n.night() == 1 && n.found_ever(24)),
@@ -489,7 +669,7 @@ pub const CLAIMS: &[Claim] = &[
     ("Now then. Did you bring me one? Come and sit out there.", |n| n.past.is_empty()),
     ("A train blew, and I thought: that's a good third bell.", |n| n.tonight.lever),
     ("The mill stopped. I thought: there you are, then.", |n| n.tonight.hushed),
-    ("I can see a kite from the sink. Now I wash up slowly.", |n| n.tonight.kite),
+    ("I can see a kite from the sink. Now I wash up slowly.", |n| n.kite_up),
     ("Word is, somebody has two mittens. Word is, you.", |n| n.tonight.returned),
     ("You look rested. Nodded off on the way? Very good.", |n| n.tonight.slept),
     ("A paper boat came in first. I gave it a biscuit.", |n| n.tonight.boat),
@@ -512,6 +692,16 @@ pub const CLAIMS: &[Claim] = &[
     ("Moss made it. Say it slowly.", |n| n.place == 0 && n.past.len() == 6),
     ("We could just stay here. No? Fine.", |n| n.place == 0 && n.past.len() == 8),
     ("Ten walks. My feet would be sore.", |n| n.place == 0 && n.past.len() == 9),
+    ("Eleven. I ran out of legs to count.", |n| n.place == 0 && n.past.len() == 10),
+    ("I was early today. So was the dark.", |n| n.place == 0 && n.past.len() == 11),
+    ("Is it far? Good. I like it far.", |n| n.place == 0 && n.past.len() == 12),
+    ("Sit with me a bit longer tonight?", |n| n.place == 0 && n.past.len() == 13),
+    ("I slept in. Lights do not have a bed.", |n| n.place == 0 && n.past.len() == 15),
+    ("Your left feet are louder. Both.", |n| n.place == 0 && n.past.len() == 16),
+    ("I said hello to a lamp. It was shy.", |n| n.place == 0 && n.past.len() == 17),
+    ("I know this plank. It knows you.", |n| n.place == 0 && n.past.len() == 18),
+    ("Did I say I like this part? I do.", |n| n.place == 0 && n.past.len() == 20),
+    ("Off we go. I will count the trees.", |n| n.place == 0 && n.past.len() == 21),
     ("Somebody got off the boat. Slowly.", |n| n.place == 0 && n.past.len() == 14),
     ("Twenty. You may be a regular.", |n| n.place == 0 && n.past.len() == 19),
     ("Pell waved. I did too. Small wave.", |n| n.place == 0),
@@ -526,13 +716,62 @@ pub const CLAIMS: &[Claim] = &[
     ("You sailed a whole letter. Bold.", |n| n.last(|l| l.boat)),
     ("Bench first? I know how it goes.", |n| n.place == 2 && n.last(|l| l.card(8))),
     ("The swing again? I'll hold the air.", |n| n.last(|l| l.card(11))),
-    ("Your kite stayed up. So would I.", |n| n.last(|l| l.kite) && n.kite_up),
+    ("Your kite stayed up. So would I.", |n| n.ever(|l| l.kite) && n.kite_up),
     ("The mill still talks about you.", |n| n.last(|l| l.hushed)),
     ("If I hiss, it is only the rain.", |n| n.again(1) && n.since_rain < 2 * SECOND),
     ("My cousins again. Act natural.", |n| n.again(2)),
     ("That leaf was faster than you.", |n| n.again(3)),
     ("Snow. Everything is pretending.", |n| n.again(4)),
     ("I don't wish on them. We've met.", |n| n.again(5)),
+    // said in turn, so that nothing comes round again too soon
+    ("The mitten. You move over, so that it can sit too.", |n| n.place == 2 && n.ever(|l| l.card(8))),
+    ("There is a mitten between you and the arm rest.", |n| n.place == 2 && n.ever(|l| l.card(8))),
+    ("The mitten is a bit warm. So was the seat.", |n| n.place == 2 && n.ever(|l| l.card(8))),
+    ("A mitten. It waits the way you wait for a train.", |n| n.place == 2 && n.ever(|l| l.card(8))),
+    ("You pat the bench. One of the boards is a mitten.", |n| n.place == 2 && n.ever(|l| l.card(8))),
+    ("Two! I count them every time. I like how it comes out.", |n| n.tonight.mitten && n.ever(|l| l.returned)),
+    ("It is warm. You walked it here. I can tell.", |n| n.tonight.mitten && n.ever(|l| l.returned)),
+    ("Hello, hand. Look who is back. They have missed it.", |n| n.tonight.mitten && n.ever(|l| l.returned)),
+    ("Back again! It has seen more of the world than me.", |n| n.tonight.mitten && n.ever(|l| l.returned)),
+    ("I clap now. Listen to that. Nothing. So soft.", |n| n.tonight.returned && n.ever(|l| l.returned)),
+    ("Which one was it? They won't tell me. They stick.", |n| n.tonight.returned && n.ever(|l| l.returned)),
+    ("I am holding my own hand. It was my turn.", |n| n.tonight.returned && n.ever(|l| l.returned)),
+    ("I have told this one what it missed. All of it.", |n| n.tonight.returned && n.ever(|l| l.returned)),
+    ("I keep this hand under a knee. It is a good knee.", |n| !n.tonight.returned),
+    ("If I pull my sleeve down, it is nearly a mitten.", |n| !n.tonight.returned),
+    ("I found a warm stone. Then it was a cold stone.", |n| !n.tonight.returned),
+    ("My pocket has a hole. So that hand gets to look out.", |n| !n.tonight.returned),
+    ("This one is tired. It is doing the work of two.", |n| !n.tonight.returned),
+    ("I wave with this hand. The other one just nods.", |n| !n.tonight.returned),
+    ("I called it. It is not that sort of a mitten.", |n| !n.tonight.returned),
+    ("No mitten. I have asked the apples. They fell silent.", |n| !n.tonight.returned),
+    ("I looked up, too. You never know with mittens.", |n| !n.tonight.returned),
+    ("A mole had a look. Kind. But, well. A mole.", |n| !n.tonight.returned),
+    ("Oh no. Gone. I am so surprised. Look at my face.", |n| n.told(BRAM) >= 5 && !n.tonight.returned),
+    ("It is out. It said it would be back by supper.", |n| n.told(BRAM) >= 5 && !n.tonight.returned),
+    ("I was very careful tonight. I lost it on the first try.", |n| n.told(BRAM) >= 5 && !n.tonight.returned),
+    ("One hand. Count them. I can do this all evening.", |n| n.told(BRAM) >= 5 && !n.tonight.returned),
+    ("That's the one! It was under us all the time.", |n| n.ever(|l| l.card(4))),
+    ("All of it! Now the moon can go to bed if it likes.", |n| n.ever(|l| l.card(4))),
+    ("Listen. Even the reeds stopped to hold it up.", |n| n.ever(|l| l.card(4))),
+    ("We felt that one in the knees.", |n| n.ever(|l| l.card(4))),
+    ("Once is right. To sing it twice is showing off.", |n| n.ever(|l| l.card(4))),
+    ("There is a hole in the song. It is shaped like you.", |n| n.ever(|l| l.card(4))),
+    ("Cold feet, warm throats. Come and stand in the gap.", |n| n.ever(|l| l.card(4))),
+    ("Ready? We are. We have been since Tuesday.", |n| n.ever(|l| l.card(4))),
+    ("The moon asked for the long one. We said: with whom?", |n| n.ever(|l| l.card(4))),
+    ("I went to the door today. I may go back on Friday.", |n| n.place == 5 && n.found_ever(26)),
+    ("You were quick. I had only just said you were coming.", |n| n.place == 5 && n.found_ever(26)),
+    ("I have met a leaf. We are taking it slowly.", |n| n.place == 5 && n.found_ever(26)),
+    ("Across the water they have a step too. Not mine.", |n| n.place == 5 && n.found_ever(26)),
+    ("I was going to say something. Come by tomorrow.", |n| n.place == 5 && n.found_ever(26)),
+    ("Nan brings crumbs. One does me until the autumn.", |n| n.place == 5 && n.found_ever(26)),
+    ("There. It was not lost. It was being elsewhere.", |n| n.tonight.card(12)),
+    ("You found it. I had it under my thumb. All day.", |n| n.tonight.card(12)),
+    ("I knew the knock. You always knock. It is your house.", |n| n.tonight.door),
+    ("You sit. I bring the cups. That is how we do it.", |n| !n.tonight.door),
+    ("I can take a hint. It is nicer out here.", |n| !n.tonight.door),
+    ("Move up a bit. No, that's a bit much. There.", |n| !n.tonight.door),
     // the six keepsakes, as they are handed over
     ("Company", |n| n.tonight.wick > 0),
     ("Every corner", |n| (0..5).any(|p| n.tonight.found(p) == 3)),
@@ -561,7 +800,6 @@ pub const PLAIN: &[&str] = &[
     "A bell, a bucket of stones, a bench at the end.",
     "It swings a while after you let go.",
     "Across the water, another bell answers.",
-    "Hold A to lean back. Let go to throw.",
     "It skips away into the dark, and the rings come back.",
     "Plop. The lake has one more stone.",
     "A fish jumped, and for a moment there were two moons.",
@@ -619,12 +857,107 @@ pub const PLAIN: &[&str] = &[
     "My cousin inspects tunnels. We are very proud.",
     "Go on to the end, and sit. Songs carry best there.",
     "There. Let's hear it, then. All of it, ferry first.",
-    "Press START if you would like the tea before the end.",
     "Come and sit out at the end.",
     "Eleven so far. Or one, eleven times. I must ask it.",
     "A cloud sat on chart six. I have drawn the cloud.",
     "The moon is on no chart of mine. Too easy, I said once.",
     "I named a star for you. It set early. No offence meant.",
+    "There is soup. It is yesterday's. It got better.",
+    "I moved your chair nearer. Then back. It knows best.",
+    "The cat walked as far as the gate. That is your job.",
+    "A moth read this first. It says you may come.",
+    "I can't find the good spoon. Look up now and then.",
+    "I can see the lake from here, and no you on it yet.",
+    "Hold A to lean back. Let go when the stone glints.",
+    "Hold A. Let go when the stone glints.",
+    "A note: BACK SOON. THE SKY IS LATE AGAIN. Q.",
+    "A note: I OWE THE MOON A SHILLING. DON'T ASK. Q.",
+    "A note: PENCILS! WHO HAS THEM? OH. I HAVE. Q.",
+    "A note: IF LOST, RETURN SKY TO THE HILL. Q.",
+    "A note: NO POST. THIS IS THE POST. SORRY. Q.",
+    "A note: COUNTED THEM ALL. LOST COUNT. HAPPY. Q.",
+    "Evening. The lake asked who is up. I said: a friend.",
+    "Mind the third plank. It is shy.",
+    "I heard you before the boat did.",
+    "There you are. I had the rope ready to wave with.",
+    "Good evening. One passenger, no hurry. Perfect.",
+    "You again. I keep a plank dry for you. That one.",
+    "Those are your feet. I had you at the last bend.",
+    "Evening. Two late and one early. So all on time.",
+    "Shh. There is one far off. No. That was my stomach.",
+    "Sit if you like. The platform does the standing.",
+    "Evening. I was just telling the lever about you.",
+    "I tell the days by what you smell of. Lake, so far.",
+    "Careful. I have just tidied. It is worse now.",
+    "Evening. Up there it is all exactly as I feared.",
+    "Mind the tripod. It has opinions. So has the wind.",
+    "Oh good. Hold this pencil. No. Give it back. Thanks.",
+    "Somebody moved the sky. I have not accused anybody.",
+    "I was not asleep. I was looking at the inside.",
+    "So that is you and me and the sky. I call it a team.",
+    "The window is all steam. Somebody drew a turtle.",
+    "A chair with wool on it, and a dent the size of Nan.",
+    "A list: MILK. TEA. TURTLE. The last one is not ticked.",
+    "The lamp is turned up as far as lamps go.",
+    "The cat looks at you, then at the door. Well?",
+    "There you are. I had just thought of you. All day.",
+    "Wipe your feet. All four. I shall wait.",
+    "In or out, the cat has asked. I said you would know.",
+    "Mind the step. I never did, and now look at me.",
+    "You let the whole evening in. Good. I was all out.",
+    "I tried the jetty twice. It holds a Nan.",
+    "Bring it along to the end. I carry the cups.",
+    "Out we go. Songs go stale indoors.",
+    "I have my shawl on. So you may play the long way.",
+    "Sit close. From the ferry, please. No skipping.",
+    "Now. I have hummed nothing all day, so there is room.",
+    "Ready? The lake is listening. So is the kettle.",
+    "Let me get my ears out. There. From the beginning.",
+    "Go on, then. I will look at the water and listen.",
+    "START ends the song early. There is no hurry.",
+    "Come in. I lit the fire an hour ago. It wants company.",
+    "You carry the cups and I'll carry the rest of it.",
+    "In we go. Mind the cat. It is being a rug.",
+    "Supper. Sit. You can tell me with your mouth full.",
+    "Good. Now my feet are cold, and that is your doing.",
+    "Listen and watch",
+    "You sing. A: again Left   Up   Right",
+    "Listen for three bells, then A",
+    "Three Four Five Six",
+    "The Ferry Bridge Lamps coming on",
+    "The Reeds Mind the planks",
+    "The Night Halt Trains by request",
+    "The Orchard Please shut gate",
+    "Windmill Hill All of the sky",
+    "The Lake House Somebody is in",
+    "The Ferry Bridge Right: walk home",
+    "Walk home Postcards Songs",
+    "Walk on New walk Postcards Songs",
+    "Walk on My song so far Save and rest",
+    "My song so far",
+    "Walk",
+    "All of it",
+    "quiet",
+    "A Hear it  B Back",
+    "A Hear B Back < >",
+    "All kept. You walk on next time from",
+    "of 27",
+    "B Back",
+    "Ferry",
+    "Reeds",
+    "Halt",
+    "Trees",
+    "Hill",
+    "House",
+    "A Take",
+    "B Keep",
+    "Hear < old  new >",
+    "The last seat. Sit to end the walk.",
+    "Exactly so. You counted, and they held still for it.",
+    "Every one of them. Somebody ought to write it down.",
+    "Right again. The sky looks a little put out.",
+    "Just so. No more, no fewer. One had a tail.",
+    "Correct. Nobody is keeping score, but correct.",
 ];
 
 /// Every line of the story, its rows joined by spaces.
@@ -635,14 +968,48 @@ pub fn lines(source: &str) -> Vec<String> {
             let t = l.trim();
             let rest = t
                 .strip_prefix("say ")
+                .or_else(|| t.strip_prefix("small "))
                 .or_else(|| t.strip_prefix("Line")?.split_once(": line ").map(|p| p.1))?;
-            Some(
-                rest.split('"')
-                    .skip(1)
-                    .step_by(2)
-                    .collect::<Vec<_>>()
-                    .join(" "),
-            )
+            Some(quoted(rest))
+        })
+        .collect()
+}
+
+/// Everything Wick says while walking along.
+pub fn wick_lines() -> Vec<String> {
+    let wick = STORY.lines().filter(|l| l.starts_with("Line"));
+    wick.flat_map(lines).collect()
+}
+
+fn quoted(l: &str) -> String {
+    l.split('"')
+        .skip(1)
+        .step_by(2)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Words written down as plain data, outside the story.
+pub fn captions(source: &str) -> Vec<String> {
+    source
+        .lines()
+        .filter_map(|l| {
+            let (name, rest) = l.split_once(": db \"")?;
+            let word = name.chars().all(|c| c.is_alphanumeric() || c == '.');
+            word.then(|| quoted(&format!("\"{rest}")).trim().to_string())
+        })
+        .filter(|l| l.chars().any(|c| c.is_alphabetic()))
+        .collect()
+}
+
+/// The two answers of every question, as they stand on the paper.
+fn answers(source: &str) -> Vec<String> {
+    source
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("ask "))
+        .map(|l| {
+            let w: Vec<&str> = l.split('"').skip(1).step_by(2).collect();
+            format!("A {} B {}", w[0], w[1])
         })
         .collect()
 }
@@ -661,6 +1028,7 @@ pub fn unlisted(source: &str) -> Vec<String> {
     let plain = |l: &str| PLAIN.iter().filter(|p| **p == l).count();
     lines(source)
         .into_iter()
+        .chain(captions(source))
         .filter(|l| claimed(l) + plain(l) != 1)
         .collect()
 }
@@ -676,6 +1044,12 @@ pub struct Diary {
     pub wrong: Vec<String>,
     showing: String,
     name: String,
+    /// The words on the paper, and for how many frames nothing was added.
+    standing: (String, u32),
+    /// Questions. The answer is judged by the button, not by what follows.
+    asked: BTreeSet<String>,
+    /// What Wick says on the way.
+    light: BTreeSet<String>,
     /// A sheet is up, and there have been words under its first line.
     sheet: Option<bool>,
     place: usize,
@@ -702,7 +1076,7 @@ impl Diary {
             PLAIN.iter().map(|p| (p.to_string(), None)).collect();
         known.extend(CLAIMS.iter().map(|c| (c.0.to_string(), Some(c.1))));
         // A line nobody has judged counts as false.
-        for l in unlisted(STORY) {
+        for l in [STORY].iter().chain(&ELSEWHERE).flat_map(|s| unlisted(s)) {
             known.insert(l, Some(|_| false));
         }
         Self {
@@ -713,6 +1087,16 @@ impl Diary {
             wrong: vec![],
             showing: String::new(),
             name: String::new(),
+            standing: Default::default(),
+            // Of a longer list the sheet is read as far as the third row.
+            asked: answers(STORY)
+                .into_iter()
+                .chain(ELSEWHERE.iter().flat_map(|s| s.lines()).map(|l| {
+                    let w = l.split('"').skip(1).step_by(2).take(3);
+                    w.collect::<Vec<_>>().join(" ")
+                }))
+                .collect(),
+            light: wick_lines().into_iter().collect(),
             sheet: None,
             place: 6,
             far: 0,
@@ -768,8 +1152,12 @@ impl Diary {
             }
             self.lead = lead;
         } else if byte("wFade") == 0 && native == 0 && !(18..24).contains(&byte("wCardNow")) {
-            // A postcard fills the screen.
-            self.tonight.cards |= 1 << byte("wCardNow");
+            // A postcard fills the screen. Some are given for something done.
+            let t = &mut self.tonight;
+            t.cards |= 1 << byte("wCardNow");
+            t.boat |= t.card(5);
+            t.lever |= t.card(7);
+            t.hushed |= t.card(13);
         }
         for n in [
             &mut self.since_run,
@@ -803,6 +1191,13 @@ impl Diary {
             self.blank(c, byte("wPaperY"));
         }
         self.read(c, byte("wPaperY"));
+        if buttons & pad::B != 0 {
+            match self.standing.0.as_str() {
+                "A Fold it B Leave it" => self.tonight.let_lie = true,
+                "A Once more B Another night" => self.tonight.later = true,
+                _ => {}
+            }
+        }
     }
 
     /// A sheet that comes up has to have words on it before it goes again. A
@@ -880,7 +1275,18 @@ impl Diary {
             .filter(|r| !r.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
-        if text != self.showing && self.known.contains_key(&text) {
+        if self.standing.0 == text {
+            self.standing.1 += 1;
+        } else {
+            self.standing = (text.clone(), 0);
+        }
+        let known = self.known.contains_key(&text);
+        // Letters come one or two frames apart. What stands for a second is all
+        // there is, and somebody has to have judged it, wherever it came from.
+        if self.standing.1 == SECOND && !known && !text.is_empty() && !self.asked.contains(&text) {
+            self.wrong.push(format!("nobody has judged \"{text}\""));
+        }
+        if text != self.showing && known {
             self.say(&text);
             self.happened(&text);
             self.showing = text;
@@ -897,10 +1303,12 @@ impl Diary {
             since_run: self.since_run,
             since_star: self.since_star,
             since_rain: self.since_rain,
-            kite_up: self.kite_up || self.past.last().is_some_and(|n| n.kite),
+            kite_up: self.kite_up || self.past.iter().any(|n| n.kite),
         };
-        if let Some(Some(holds)) = self.known.get(text)
-            && !holds(&now)
+        // Nothing is said by somebody who is not there.
+        let far = self.tonight.away && self.light.contains(text);
+        if let Some(holds) = self.known.get(text)
+            && (far || holds.is_some_and(|h| !h(&now)))
         {
             self.wrong.push(format!(
                 "\"{text}\" in place {} on walk {}, {} ignored, {} followed, {:?} {:b}, told {:?}, sang {:x?}",
@@ -910,7 +1318,7 @@ impl Diary {
                 self.tonight.followed,
                 self.tonight.sat,
                 self.tonight.cards,
-                [0, 1, 2, 3].map(|t| now.told(t)),
+                [0, 1, 2, 3, 4].map(|t| now.told(t)),
                 self.tonight.lifts
             ));
         }
@@ -930,7 +1338,17 @@ impl Diary {
         } else if is(&[
             "That was it! You",
             "There it is again.",
+            "That's the one! It",
+            "All of it! Now the",
+            "Listen. Even the",
+            "We felt that one",
+            "Once is right. To",
             "Better every time.",
+            "Lovely. One of us",
+            "That one goes in.",
+            "Hear it go out?",
+            "Good. Now nobody",
+            "We will hum that",
         ]) {
             t.choir += 1;
         } else if is(&[
@@ -939,33 +1357,37 @@ impl Diary {
             "The red mitten",
             "The mitten, right",
             "Small, red, and",
+            "The mitten. You",
+            "There is a mitten",
+            "The mitten is a",
+            "A mitten. It waits",
+            "You pat the bench.",
         ]) {
             t.mitten = true;
         } else if is(&[
             "I kept this one on",
             "There it is! Hello",
             "Left one! Where",
+            "Two! I count them",
+            "It is warm. You",
+            "Hello, hand. Look",
+            "Back again! It has",
         ]) {
             (t.mitten, t.returned) = (false, true);
-        } else if is(&["Down the line a"]) {
-            t.lever = true;
-        } else if is(&["You fold it twice,"]) {
-            t.boat = true;
         } else if is(&["It climbs to the"]) {
             t.kite = true;
             self.kite_up = true;
         } else if is(&["Your kite, still"]) {
             t.kite = true;
-        } else if is(&["The sails stop,"]) {
-            t.hushed = true;
         } else if is(&["Promise?"]) {
             t.promise = true;
-        } else if is(&["You leave it."]) {
-            t.let_lie = true;
+        } else if is(&["I am going up to"]) {
+            t.away = true;
         }
         for (tale, steps) in t.told.iter_mut().zip(TALES) {
             *tale += is(steps) as u32;
         }
+        t.away &= !is(&["I said no. It is"]);
         t.door |= self.name == "Nan" && self.place == 5;
     }
 }
@@ -1111,13 +1533,52 @@ pub fn told(dice: &mut Dice, past: &[Night], n: &mut Night, to: usize) {
     n.later = n.met("Ollo") && dice.one_in(4);
     n.let_lie = to > 1 && !n.boat && dice.one_in(3);
     let swan = walk >= 4 && sum(PELL) >= 3;
+    let pell = match sum(PELL) {
+        3 => swan,
+        7 => walk >= 8,
+        8 => walk >= 10,
+        9 => walk >= 12,
+        n => n < 10,
+    };
+    let tamsin = match sum(TAMSIN) {
+        6 => walk >= 9,
+        7 => walk >= 11,
+        8 => walk >= 15,
+        n => n < 9,
+    };
+    // Once the mitten has come to rest, nobody loses it any more.
+    if sum(BRAM) >= 9 {
+        (n.mitten, n.returned) = (false, false);
+        n.cards &= !(1 << 10);
+        n.cards |= (n.met("Bram") as u32) << 10;
+    }
+    let bram = match sum(BRAM) {
+        7 => n.returned && walk >= 9,
+        8 => n.returned && walk >= 12,
+        9 => n.met("Bram"),
+        t => n.returned && ever(|l| l.returned) && t < 7,
+    };
+    let wick = match sum(WICK) {
+        6 => walk >= 8,
+        7 => walk >= 11,
+        // It goes up on the hill and is back by the lake house.
+        8 => walk >= 13 && to > 5,
+        t => t < 8,
+    };
+    let quill = match sum(QUILL) {
+        2 => walk >= 14 && sum(WICK) >= 9,
+        3 => walk >= 17,
+        t => t < 4,
+    };
     n.told = [
-        n.met("Pell") && walk > 0 && sum(PELL) < 6 && (sum(PELL) != 3 || swan),
-        n.returned && ever(|l| l.returned) && sum(BRAM) < 6,
-        n.met("Tamsin") && ever(|l| l.met("Tamsin")) && sum(TAMSIN) < 5,
-        to > 4 && n.wick > 0 && sum(WICK) < 6 && dice.one_in(2),
+        n.met("Pell") && walk > 0 && pell,
+        bram,
+        n.met("Tamsin") && ever(|l| l.met("Tamsin")) && tamsin,
+        to > 4 && n.wick > 0 && wick && dice.one_in(2),
+        n.met("Quill") && ever(|l| l.met("Quill")) && walk >= 6 && quill,
     ]
     .map(u32::from);
+    n.away = to == 5 && walk >= 13 && n.wick > 0 && sum(WICK) == 8;
     n.cards |= ((to > 0 && swan && !dice.one_in(3)) as u32) << 24;
     let quill = to > 3 && !n.lane;
     n.cards |= ((quill && walk >= 9 && !dice.one_in(3)) as u32) << 25;
@@ -1130,7 +1591,9 @@ pub fn made_up_past(dice: &mut Dice) -> Vec<Night> {
         0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 11, 2, 4, 5, 8, 9, 10, 14, 20,
     ];
     let walks = match walks[dice.roll(20) as usize] {
+        11 => 11 + dice.roll(3) as usize,
         14 => 14 + dice.roll(5) as usize,
+        20 => 19 + dice.roll(7) as usize,
         n => n,
     };
     // Some always stop to talk, and hear every story to its end.
@@ -1139,19 +1602,31 @@ pub fn made_up_past(dice: &mut Dice) -> Vec<Night> {
     for w in 0..walks {
         let mut n = made_up(dice, 6, w);
         if talker {
-            n.met.extend(["Pell", "Tamsin", "Bram"].map(String::from));
+            n.met
+                .extend(["Pell", "Tamsin", "Bram", "Quill"].map(String::from));
             n.cards |= 1 << 8 | 1 << 10;
             (n.mitten, n.returned) = (false, true);
             n.sat[2] = n.sat[2].max(4 * SECOND);
             n.seat[2] = n.seat[2].max(4 * SECOND);
         }
         told(dice, &past, &mut n, 6);
+        if talker && n.wick > 0 && n.told[WICK] == 0 {
+            // They take their time, so Wick gets round to it as well.
+            let t: u32 = past.iter().map(|l| l.told[WICK]).sum();
+            let from = [0, 0, 0, 0, 0, 0, 8, 11, 13, 999][t as usize];
+            n.told[WICK] = (w >= from) as u32;
+        }
         past.push(n);
     }
     if dice.one_in(3)
         && let Some(first) = past.first().cloned()
     {
-        past.iter_mut().for_each(|n| n.repeat(&first, 6));
+        let mut told = 0;
+        for n in &mut past {
+            n.repeat(&first, 6);
+            n.mitten &= told < 9;
+            told += n.told[BRAM];
+        }
         past[0].wick = if past[0].card(3) { 1 } else { 2 };
     }
     past
@@ -1183,6 +1658,7 @@ fn flags(n: &Night) -> [u8; 7] {
     set("FL_PROMISE", n.promise);
     set("FL_LET_LIE", n.let_lie);
     set("FL_LIGHT_TALE", n.told[WICK] > 0);
+    set("FL_AWAY", n.away);
     set("FL_CARD_POST", n.card(25));
     for (p, t) in n.seat.iter().enumerate() {
         f |= ((*t > 0) as u64) << (number("FL_SEATED") as usize + p);
@@ -1235,6 +1711,11 @@ pub fn fields(past: &[Night], tonight: &Night, place: Option<u8>) -> Vec<(&'stat
                 .map(|t| all().map(|n| n.told[t] as u8).sum())
                 .collect(),
         ),
+        (
+            "wTaleQuill",
+            vec![all().map(|n| n.told[QUILL] as u8).sum::<u8>()],
+        ),
+        ("wEvening", vec![past.len() as u8 + 1]),
         ("wOrigin", vec![past.first().map_or(0, |n| n.wick)]),
         ("wSongCount", vec![past.len().min(8) as u8]),
         (
@@ -1252,7 +1733,10 @@ pub fn fields(past: &[Night], tonight: &Night, place: Option<u8>) -> Vec<(&'stat
             ("wLastSat", seconds(l.sat)),
             ("wLastHurried", seconds(l.ran)),
             ("wLastLifts", lifts(l)),
-            ("wDeeds", vec![l.boat as u8 | (l.kite as u8) << 1]),
+            (
+                "wDeeds",
+                vec![l.boat as u8 | (past.iter().any(|n| n.kite) as u8) << 1],
+            ),
             ("wLastCards", cards(l)),
             ("wLastFlags", flags(l)[..5].to_vec()),
             ("wLastMore", flags(l)[5..].to_vec()),
@@ -1294,7 +1778,12 @@ mod tests {
     #[test]
     fn every_line_is_judged() {
         assert_eq!(unlisted(STORY), Vec::<String>::new());
-        let all = lines(STORY);
+        for s in ELSEWHERE {
+            assert_eq!(unlisted(s), Vec::<String>::new());
+            assert!(captions(s).len() > 15);
+        }
+        let mut all = lines(STORY);
+        all.extend(ELSEWHERE.iter().flat_map(|s| captions(s)));
         assert!(all.len() > 380, "only {} lines read", all.len());
         for l in CLAIMS.iter().map(|c| c.0).chain(PLAIN.iter().copied()) {
             let here = all.iter().any(|a| a == l) || STORY.contains(&format!(": words \"{l}\""));
@@ -1303,5 +1792,7 @@ mod tests {
         // Known bad: a new line without a decision.
         let more = format!("{STORY}\n    say \"You always\", \"ring twice.\"\n");
         assert_eq!(unlisted(&more), ["You always ring twice."]);
+        let more = "SkyNew: db \"Quill lost the\", 10, \"Spoon.\", 0\n";
+        assert_eq!(unlisted(more), ["Quill lost the Spoon."]);
     }
 }

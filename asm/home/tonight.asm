@@ -316,12 +316,85 @@ FallingStar:
 SECTION "Tonight code", ROMX
 ; Before an evening in a place is shown: who and what is there.
 Tonight:
+    ld hl, wEvening      ; a fresh cartridge, or a save from before it counted
+    ld a, [hl]
+    and a
+    jr nz, .counted
+    inc [hl]
+.counted
     ld a, FL_MOSS
     call FlagAt
     ld a, b
     cpl
     and [hl]
     ld [hl], a
+    ; Who has come to stay: walks finished, and how far the story has to be.
+    ld hl, Settlers
+.settler
+    ld a, [hli]
+    and a
+    jr z, .settled
+    ld c, a              ; flag
+    ld a, [hli]
+    ld b, a
+    ld a, [wWalks]
+    cp b
+    ld a, [hli]
+    ld e, a
+    ld d, 0
+    ld a, [hli]          ; steps
+    jr c, .settler
+    push hl
+    ld hl, wTales
+    add hl, de
+    ld b, a
+    ld a, [hl]
+    pop hl
+    cp b
+    jr c, .settler
+    push hl
+    ld a, c
+    call FlagSet
+    pop hl
+    jr .settler
+.settled
+    ; The mitten on the bench is a drawing under nobody.
+    ld a, [wScene]
+    cp P_HALT
+    jr nz, .noBench
+    ld a, FL_AT_HOME
+    call FlagTest
+    jr z, .noBench
+    ld a, SPR_MITTEN
+    ld [wActors + 3], a  ; the first neighbour here is the seat
+.noBench
+    ; On the one evening Wick goes up, the hill has a gate. By the lake the
+    ; gate brings it back, and only then tells what the last seat is for.
+    ld a, [wScene]
+    cp P_HILL
+    jr nz, .noStar
+    call StarDue
+    jr z, .noStar
+    xor a
+    ld [wGateScript + 1], a
+.noStar
+    ld a, [wScene]
+    cp P_HOUSE
+    jr nz, .noReturn
+    ld a, FL_AWAY
+    call FlagTest
+    jr z, .noReturn
+    ld a, LOW(300)
+    ld [wGateAt], a
+    ld a, HIGH(300)
+    ld [wGateAt + 1], a
+    ld a, LOW(ScriptWickBack)
+    ld [wGateScript], a
+    ld a, HIGH(ScriptWickBack)
+    ld [wGateScript + 1], a
+    xor a
+    ld [wGateDone], a    ; also for somebody who rested here and woke up later
+.noReturn
     ; Moss left the lake house after the first walk and is going the other way.
     ld a, [wWalks]
     and a
@@ -369,17 +442,98 @@ Tonight:
 .noKite
     ld a, [wScene]
     cp P_HOUSE
-    ret nz
+    jr nz, .absent
     ; A folded boat comes in by the jetty, tonight's or the one before.
     ld a, FL_BOAT
     call FlagTest
     jr nz, .boat
     ld a, [wDeeds]
     bit 0, a
-    ret z
+    jr z, .absent
 .boat
     ld a, FL_BOAT_IN
-    jp FlagSet
+    call FlagSet
+.absent
+    ; Who is not in this place tonight will not turn up later. Without a drawing
+    ; they cost no time in each frame.
+    ld a, [wActorCount]
+    and a
+    ret z
+    ld b, a
+    ld hl, wActors
+.each
+    push bc
+    push hl
+    call ActorShown
+    pop hl
+    jr nc, .present
+    ld de, 5
+    add hl, de
+    ld a, [hl]
+    push hl
+    ld hl, .visitors
+    ld c, a
+.visitor
+    ld a, [hli]
+    and a
+    jr z, .other
+    cp c
+    jr nz, .visitor
+    pop hl
+    dec hl
+    dec hl
+    ld [hl], NO_TILE
+    jr .passed
+.other
+    pop hl
+    jr .passed
+.present
+    ld de, 5
+    add hl, de
+.passed                  ; HL is 3 or 5 into this one
+    pop bc
+    push bc
+    ld a, [wActorCount]
+    sub b
+    inc a                ; number of the next one
+    ld c, a
+    ld hl, wActors
+    ld de, ACTOR_SIZE
+.step
+    add hl, de
+    dec c
+    jr nz, .step
+    pop bc
+    dec b
+    jr nz, .each
+    ret
+.visitors: db FL_MOSS, FL_SWAN, FL_GOOSE, FL_COUSIN, FL_GRAN, FL_LANE, 0
+
+; flag, walks finished at least, story, steps of it at least
+Settlers:
+    db FL_GOOSE, WALK_GOOSE, TALE_PELL, 8
+    db FL_COUSIN, WALK_COUSIN, TALE_TAMSIN, 7
+    db FL_GRAN, WALK_GRAN, TALE_BRAM, 9
+    db FL_AT_HOME, 0, TALE_BRAM, 9
+    db 0
+
+; Zero set when Wick means to go up tonight: three letters have come, it is
+; here, and it has not been yet.
+StarDue:
+    ld a, [wTales + TALE_WICK]
+    cp LINE_TALE_END - LINE_TALE
+    ret nz
+    ld a, [wWalks]
+    cp WALK_STAR
+    jr c, .no
+    ld a, [wMet]
+    and a
+    jr z, .no
+    ld a, FL_AWAY
+    jp FlagTest
+.no
+    or 1
+    ret
 
 ; ---- left alone --------------------------------------------------------------
 

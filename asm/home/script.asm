@@ -32,6 +32,42 @@ DEF OP_IFBIT EQU 26
 DEF OP_IFANY EQU 27
 DEF OP_TELL EQU 28
 DEF OP_FAR EQU 29
+DEF OP_SMALL EQU 30
+DEF OP_REST EQU 31
+DEF OP_ONEOF EQU 32
+
+DEF SMALLS = 0           ; lines with a memory of when they were said
+MACRO say_rows
+    REPT _NARG
+        ASSERT STRLEN(\1) <= 18, "line too long: \1"
+        db \1, 10
+        SHIFT
+    ENDR
+    db 0
+ENDM
+; A small thing to say. Once said it is left out for several evenings.
+MACRO small
+    db OP_SMALL
+    dw wSmallAge + SMALLS
+    DEF SMALLS += 1
+    say_rows \#
+ENDM
+; Go on here, unless this was said not long ago: then go to the label.
+MACRO rest
+    db OP_REST
+    dw wSmallAge + SMALLS, \1
+    DEF SMALLS += 1
+ENDM
+; Go to the one of these that has rested longest.
+MACRO one_of
+    db OP_ONEOF, _NARG
+    dw wSmallAge + SMALLS
+    DEF SMALLS += _NARG
+    REPT _NARG
+        dw \1
+        SHIFT
+    ENDR
+ENDM
 
 MACRO say
     db OP_SAY
@@ -282,7 +318,7 @@ ScriptOps:
     dw 0, OpSay, OpWho, OpSet, OpIf, OpIfNot, OpGoto, OpCard, OpSfx, OpWait
     dw OpAsk, OpFx, OpNative, OpMood, OpRipple, PaperClose, OpIfCard, OpIfEver
     dw OpIfFail, OpClear, OpIfLast, OpIfLate, OpIfNight, OpIfWalks, OpResult
-    dw OpIfLeast, OpIfBit, OpIfAny, OpTell, OpFar
+    dw OpIfLeast, OpIfBit, OpIfAny, OpTell, OpFar, OpSmall, OpRest, OpOneOf
 
 OpSet:
     call ScriptByte
@@ -397,6 +433,92 @@ OpTell:
     inc h
 .near
     jp Bump
+; HL + A = when something was last said. Returns A = evenings since, 255 for
+; never, and B = tonight. Carry set when that is too soon to say it again.
+AgeIn:
+    add l
+    ld l, a
+    jr nc, AgeAt
+    inc h
+AgeAt:
+    ld a, [wEvening]
+    ld b, a
+    ld a, [hl]
+    and a
+    ld a, 255
+    ret z
+    ld a, b
+    sub [hl]
+    cp REST
+    ret
+OpSmall:
+    call ScriptWord
+    call AgeAt
+    jr c, .pass
+    ld [hl], b
+    jp OpSay
+.pass
+    call ScriptByte
+    and a
+    jr nz, .pass
+    ret
+OpRest:
+    call ScriptWord
+    call AgeAt
+    jp c, OpGoto
+    ld [hl], b
+    jp SkipWord
+OpOneOf:
+    call ScriptByte
+    ld c, a
+    push bc
+    call ScriptWord
+    pop bc
+    ld b, c
+    push bc              ; B = how many
+    ld a, c
+    ldh [hTmp], a        ; the first, should all of them be equal
+    ld d, 0              ; C = left, D = longest rest so far
+.each
+    call AgeAt
+    and a
+    jr z, .mine          ; it is the one for this evening already
+    cp d
+    jr c, .next
+    jr z, .next
+    ld d, a
+.mine
+    push af
+    ld a, c
+    ldh [hTmp], a
+    pop af
+    jr z, .chosen
+.next
+    inc hl
+    dec c
+    jr nz, .each
+.chosen                  ; HL is C places before the end of the list
+    ldh a, [hTmp]
+    cpl
+    inc a
+    add c
+    jr z, .mark
+    ld e, a              ; the chosen one is so many back
+    ld d, $ff
+    add hl, de
+.mark
+    ld a, [wEvening]
+    ld [hl], a
+    pop bc
+.skip
+    ldh a, [hTmp]
+    cp b
+    jp z, OpGoto
+    dec b
+    push bc
+    call SkipWord
+    pop bc
+    jr .skip
 OpResult:
     call ScriptByte
     ld [wResult], a
@@ -691,8 +813,8 @@ OpSay:
     call PokeVideo
     call PatienceTick
     jr z, .turned
-    ldh a, [hNew]
-    and (1 << PadA) | (1 << PadB)
+    ldh a, [hNew]        ; A, B, or a step in any direction
+    and $f0 | (1 << PadA) | (1 << PadB)
     jr z, .wait
 .turned
     ld a, TILE_RULE

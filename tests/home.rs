@@ -9,7 +9,7 @@ use rom::{
         player::{Choice, JETTY, Plan, Player, Symbols},
         truth::{
             CLAIMS, Diary, Dice, Night, PLAIN, SEATS as SEATS_OF, fields, made_up, made_up_by_lane,
-            made_up_past, told,
+            made_up_past, told, wick_lines,
         },
         watch::Watch,
     },
@@ -70,8 +70,10 @@ impl Kit {
 }
 
 /// Layout version and where the two copies are.
-const LAYOUT: u8 = 5;
-const COPIES: [usize; 2] = [512, 1024];
+const LAYOUT: u8 = 6;
+const COPIES: [usize; 2] = [0x600, 0xa00];
+/// Where the third to the fifth layout had theirs.
+const RETIRED: [usize; 2] = [512, 1024];
 
 fn sum(b: &[u8]) -> [u8; 2] {
     b.iter().fold([0, 0x5a], |[e, d], b| {
@@ -409,7 +411,7 @@ const LINE_SAME_REEDS: u8 = 10;
 const LINE_OTHER_REEDS: u8 = 11;
 
 fn said(p: &Player, line: u8) -> bool {
-    p.bytes("wSaid", 12)[line as usize / 8] >> (line % 8) & 1 == 1
+    p.bytes("wWickAge", 104)[line as usize] == p.byte("wEvening")
 }
 
 fn wick_remembers_the_last_walk(k: &Kit) -> Outcome {
@@ -485,7 +487,7 @@ fn power_cut_keeps_the_walk(k: &Kit) -> Outcome {
     for cut in [1, 2, 4, 5, 30, 90, 200, size, size + 5, size + 6] {
         let mut half = save.clone();
         half[newer] = 0;
-        half[newer + cut..newer + 512].fill(0xff);
+        half[newer + cut..newer + 1024].fill(0xff);
         assert_eq!(resume(&half).1, 1, "a write cut at byte {cut}");
     }
     // Known bad: both torn. It starts clean, and does not pretend.
@@ -616,10 +618,10 @@ fn act(p: &mut Player, dice: &mut Dice, kinds: u32) {
     match dice.roll(kinds) {
         0..11 => {
             let more: &[u16] = [
-                &[540, 372][..],
+                &[540, 372, 206][..],
                 &[690],
-                &[330, 510],
-                &[370],
+                &[330, 510, 604],
+                &[370, 690],
                 &[284, 430],
                 &[330, 460, 612],
             ][place];
@@ -824,14 +826,16 @@ struct Lie {
 }
 
 fn lies(k: &Kit) -> Vec<Lie> {
-    // The stories fill two banks.
+    // The stories fill three banks.
     let mut v = jumps(k, "ScriptLetter");
     v.extend(jumps(k, "PeopleNod"));
+    v.extend(jumps(k, "HouseNod"));
     let rom = &k.plain.rom;
     let mut at = k.sym.in_image("CompanionRules");
     while rom[at] != 0xfe {
         // Place, condition, value, tool, argument. Tool 1 speaks.
-        if rom[at + 3] == 1 && rom[at + 1] != 0 {
+        // One rule picks its line for itself.
+        if rom[at + 3] == 1 && rom[at + 1] != 0 && rom[at + 4] != 0xff {
             v.push(Lie {
                 name: format!("Wick line {} always", rom[at + 4]),
                 at: at + 1,
@@ -840,6 +844,18 @@ fn lies(k: &Kit) -> Vec<Lie> {
         }
         at += 5;
     }
+    // What the last tester met: a figure is found, and lost again a minute later.
+    v.push(Lie {
+        name: "Owl forgets what was found".into(),
+        at: k.sym.in_image("SkySeen"),
+        bytes: vec![0xaf, 0xc9],
+    });
+    // Words outside the story that nobody has judged.
+    v.push(Lie {
+        name: "Owl with new words".into(),
+        at: k.sym.in_image("SkyFound"),
+        bytes: b"Where".to_vec(),
+    });
     v
 }
 
@@ -894,15 +910,17 @@ fn false_lines_are_caught(k: &Kit) -> Outcome {
         [
             ("Wick line 6 always", "You don't stop much", 0),
             ("Wick line 19 always", "A mitten, small", 0),
-            ("MoleTalk always MoleTalk.you", "So that was you", 0),
+            ("MoleTalk always MoleTalk.you", "So that was you", 4),
             (
                 "MoleTalk.again always MoleTalk.knows",
                 "My relief is here",
-                6,
+                15,
             ),
-            ("OwlTalk always OwlTalk.again", "", 8),
-            ("BramTalk always BramTalk.once", "gone again", 0),
-            ("PellTalk always PellTalk.again", "", 0),
+            ("OwlTalk always OwlTalk.again", "", 44),
+            ("Owl forgets what was found", "", 0),
+            ("Owl with new words", "nobody has judged", 0),
+            ("BramTalk always BramTalk.once", "gone again", 11),
+            ("PellTalk always PellTalk.again", "", 16),
             (
                 "ScriptAgain.rain always ScriptAgain.high",
                 "sang high last time",
@@ -1004,13 +1022,13 @@ fn nothing_untrue_is_said(k: &Kit) -> Outcome {
     Pass
 }
 
-/// Save memory of the third and fourth layouts lies where the fifth goes. Each write
-/// takes the place of the older copy, so a good one is there throughout.
+/// Save memory of the third to the fifth layout is read once more and then left
+/// alone until two copies of the newest hold.
 fn later_layouts_are_carried_over(k: &Kit) -> Outcome {
     if core_path("gambatte").is_none() {
         return Skipped("no gambatte core".into());
     }
-    for (layout, end, size) in [(3, "wWalk3", 253), (4, "wWalk4", 267)] {
+    for (layout, end, size) in [(3, "wWalk3", 253), (4, "wWalk4", 267), (5, "wWalk5", 278)] {
         assert_eq!(k.sym.at(end) - k.sym.at("wKeep"), size);
         layout_is_carried_over(k, layout, end, size);
     }
@@ -1034,8 +1052,8 @@ fn layout_is_carried_over(k: &Kit, layout: u8, end: &str, size: usize) {
     };
     let put = |a: &[u8], b: &[u8]| {
         let mut s = vec![0xff; 8192];
-        s[COPIES[0]..][..a.len()].copy_from_slice(a);
-        s[COPIES[1]..][..b.len()].copy_from_slice(b);
+        s[RETIRED[0]..][..a.len()].copy_from_slice(a);
+        s[RETIRED[1]..][..b.len()].copy_from_slice(b);
         s
     };
     let told = |save: &[u8]| {
@@ -1060,22 +1078,26 @@ fn layout_is_carried_over(k: &Kit, layout: u8, end: &str, size: usize) {
         (FULL.tunes.to_vec(), 3)
     );
     let more = k.sym.at("wKeepEnd") - k.sym.at(end);
-    assert!(p.bytes(end, more).iter().all(|b| *b == 0));
+    // Nothing is known about the rest yet, but which evening it is.
+    assert_eq!(p.byte("wEvening"), 1);
+    let known = p.bytes(end, more).iter().filter(|b| **b != 0).count();
+    assert_eq!(known, 1, "made up out of nothing");
     let one = p.c.save();
     p.go_on(true);
     let two = p.c.save();
     drop(p);
-    // The first write went over the older copy and left the newer alone.
-    let [a, b] = COPIES;
+    // The first write touched neither old copy. The second retired them.
+    let old_ones = RETIRED[0]..RETIRED[1] + 6 + size;
     assert_eq!(
-        one[a..a + 6 + size],
-        old[a..a + 6 + size],
-        "the newer copy was touched"
+        one[old_ones.clone()],
+        old[old_ones],
+        "an old copy was touched"
     );
-    assert_eq!(one[b..b + 4], [b'W', b'H', 5, 9]);
     assert!(newest(&one, now).is_some() && newest(&two, now).is_some());
+    assert_eq!(RETIRED.map(|at| two[at]), [0, 0], "retired");
     assert_eq!((told(&one), told(&two)), ((1, 4), (1, 4)));
-    // Cut that first write anywhere: the old copy still carries the walk.
+    // Cut that first write anywhere: an old copy still carries the walk.
+    let b = COPIES[usize::from(one[COPIES[0]] != b'W')];
     for cut in [0, 1, 3, 4, 50, 200, 5 + size, 7 + size, now + 5] {
         let mut half = old.clone();
         half[b] = 0;
@@ -1084,9 +1106,194 @@ fn layout_is_carried_over(k: &Kit, layout: u8, end: &str, size: usize) {
     }
     // Known bad: both spoiled is noticed.
     let mut bad = old.clone();
-    bad[a + 40] ^= 1;
-    bad[b + 40] ^= 1;
+    RETIRED.iter().for_each(|at| bad[at + 40] ^= 1);
     assert_eq!(told(&bad).0, 4);
+}
+
+// ---- does it repeat itself? ------------------------------------------------
+
+/// How somebody spends an evening, for `old_lines_rest`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Habit {
+    /// Tries everything and hears everybody out.
+    Thorough,
+    /// Talks to everybody and sits down everywhere, but plays no games.
+    Friendly,
+    /// Runs, with a word here and there.
+    Hurried,
+    /// Does whatever comes to mind.
+    Wanderer,
+}
+
+/// One evening in the life of somebody with this habit, title to title.
+fn spend_evening(p: &mut Player, dice: &mut Dice, habit: Habit) {
+    p.begin(true);
+    if habit == Habit::Wanderer {
+        on_home(p, dice, 4);
+        return;
+    }
+    let talkers: [&[u16]; 6] = [
+        &[140, 206, 372, 540],
+        &[430, 690],
+        &[604, 645, 510],
+        &[624, 370, 690],
+        &[430, 600],
+        &[330],
+    ];
+    let things: [&[u16]; 6] = [
+        &[304, 440],
+        &[828],
+        &[404, 724],
+        &[250, 487, 752],
+        &[276, 548, 920],
+        &[460],
+    ];
+    loop {
+        let place = p.byte("wScene") as usize;
+        let mut stops: Vec<(u16, u32)> = vec![];
+        match habit {
+            Habit::Thorough => {
+                stops.extend(talkers[place].iter().map(|x| (*x, 3)));
+                stops.extend(things[place].iter().map(|x| (*x, 1)));
+            }
+            Habit::Friendly => stops.extend(talkers[place].iter().map(|x| (*x, 2))),
+            _ if dice.one_in(2) => stops.push((talkers[place][0], 1)),
+            _ => {}
+        }
+        let seat = SEATS_OF[place].filter(|_| habit != Habit::Hurried);
+        stops.extend(seat.map(|x| (x, 0)));
+        stops.sort();
+        let fast = habit == Habit::Hurried;
+        for (x, times) in stops {
+            p.walk_to(x, fast);
+            if p.byte("wScene") as usize != place {
+                break;
+            }
+            if times == 0 {
+                p.hold(pad::DOWN, 4);
+                for _ in 0..700 {
+                    if p.byte("wFrozen") == 1 {
+                        p.talk(Choice::Keep);
+                    }
+                    p.hold(0, 1);
+                }
+            }
+            for _ in 0..times {
+                p.hold(pad::A, 3);
+                p.hold(0, 3);
+                p.talk(if dice.one_in(3) {
+                    Choice::LetGo
+                } else {
+                    Choice::Keep
+                });
+                p.hold(0, 10);
+            }
+        }
+        if place == 5 {
+            break;
+        }
+        p.go_on(fast);
+    }
+    on_home(p, dice, 0);
+}
+
+/// REPEATS=n plays n evenings as each kind of player and says how often a line
+/// comes back within five evenings. Without it, one player and fewer evenings.
+fn old_lines_rest(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let more: Option<u32> = std::env::var("REPEATS").ok().map(|n| n.parse().unwrap());
+    let all = [
+        Habit::Thorough,
+        Habit::Friendly,
+        Habit::Hurried,
+        Habit::Wanderer,
+    ];
+    let habits = if more.is_some() { &all[..] } else { &all[1..2] };
+    let wick = wick_lines();
+    let named = [
+        "You sailed a whole letter. Bold.",
+        "Bram had two warm hands. Your doing.",
+        "I won't point. You like to find it.",
+        "Bench first? I know how it goes.",
+        "I like the quiet parts. That's you looking at things.",
+        "The swan looked at me. I went out.",
+        "No geese yet. I keep mentioning them.",
+        "No cousin yet. I listen at the hole most evenings.",
+        "Same again next time? I'll lose it properly.",
+    ];
+    let mut soon = 0;
+    let only = std::env::var("HABIT").unwrap_or_default();
+    for habit in habits.iter().filter(|h| format!("{h:?}").contains(&only)) {
+        let dice = &mut Dice(0x5eed_0001);
+        let mut p = k.player("gambatte", None).unwrap();
+        p.diary = Some(Diary::new(vec![], Night::default()));
+        let mut evenings: Vec<BTreeMap<String, u32>> = vec![];
+        for _ in 0..more.unwrap_or(8) {
+            spend_evening(&mut p, dice, *habit);
+            evenings.push(std::mem::take(&mut p.diary.as_mut().unwrap().heard));
+        }
+        let wrong = p.diary.as_ref().unwrap().wrong.clone();
+        // Of all lines heard on an evening, those heard in the five before it.
+        let back = |keep: &dyn Fn(&str) -> bool| {
+            let mut n = (0, 0);
+            for (e, now) in evenings.iter().enumerate() {
+                for l in now.keys().filter(|l| keep(l)) {
+                    n.0 += 1;
+                    n.1 += evenings[e.saturating_sub(5)..e]
+                        .iter()
+                        .any(|b| b.contains_key(l)) as u32;
+                }
+            }
+            n
+        };
+        let light = |l: &str| wick.iter().any(|w| w == l);
+        let (a, b) = (back(&|_| true), back(&light));
+        println!(
+            "    {habit:?}: {} evenings, {} lines and {} back within five; Wick {} and {}; late {}",
+            evenings.len(),
+            a.0,
+            a.1,
+            b.0,
+            b.1,
+            p.word("wLate")
+        );
+        for n in named {
+            let n = (n, back(&|l| l == n));
+            println!("      {} times, {} soon: {}", n.1.0, n.1.1, n.0);
+        }
+        if more.is_some() {
+            let mut often: Vec<(u32, &str)> = vec![];
+            for l in evenings.iter().flat_map(|e| e.keys()) {
+                let n = back(&|x| x == l).1;
+                if n > 0 && !often.iter().any(|o| o.1 == l) {
+                    often.push((n, l));
+                }
+            }
+            often.sort_by(|a, b| b.cmp(a));
+            often
+                .iter()
+                .for_each(|o| println!("      back {}: {}", o.0, o.1));
+            let mut seen = std::collections::BTreeSet::new();
+            for (e, now) in evenings.iter().enumerate() {
+                let new: Vec<&String> = now.keys().filter(|l| seen.insert((*l).clone())).collect();
+                println!(
+                    "      evening {}: {} lines, {} new: {new:?}",
+                    e + 1,
+                    now.len(),
+                    new.len()
+                );
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+        soon += b.1;
+    }
+    assert!(
+        more.is_some() || soon == 0,
+        "Wick said {soon} lines again too soon"
+    );
+    Pass
 }
 
 // ---- what the world does in answer ------------------------------------------
@@ -1364,10 +1571,12 @@ fn nobody_is_lost_for_words(k: &Kit) -> Outcome {
     // Known bad: Tamsin raises the sheet first, as they used to.
     let mut rom = k.plain.rom.clone();
     let at = k.sym.in_image("MoleTalk");
-    assert_eq!(rom[at + 4], 2, "the sheet comes second");
-    let hum = rom[at..at + 4].to_vec();
-    let end = (at + 6..).find(|i| rom[*i] == 0).unwrap() + 1;
-    let who = rom[at + 4..end].to_vec();
+    // Two questions and one mark, then the sheet.
+    let sheet = at + 10;
+    assert_eq!(rom[sheet], 2, "the sheet comes second");
+    let hum = rom[at..sheet].to_vec();
+    let end = (sheet + 2..).find(|i| rom[*i] == 0).unwrap() + 1;
+    let who = rom[sheet..end].to_vec();
     rom[at..at + who.len()].copy_from_slice(&who);
     rom[at + who.len()..end].copy_from_slice(&hum);
     assert!(ask(&rom, 2, 648, 3, true).1 > 0, "the fault was not seen");
@@ -1672,6 +1881,128 @@ fn small_answers(k: &Kit) -> Outcome {
     let heard = &p.diary.as_ref().unwrap().heard;
     assert!(heard.len() >= 5, "only {heard:?}");
     assert!(heard.values().all(|n| *n == 1), "said again: {heard:?}");
+    Pass
+}
+
+/// A press that closes the words may stay down and count. A direction closes words
+/// too, and leaves what asks for patience.
+fn hands_may_stay_down(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let to = |p: &mut Player, game: &str, b: u16| {
+        p.hold(pad::A, 3);
+        for _ in 0..20 {
+            // Read, then press and stay on the button.
+            for i in 0..150 {
+                if p.in_native(game) {
+                    return;
+                }
+                p.hold(if i < 90 { 0 } else { b }, 1);
+            }
+        }
+        panic!("{game} never began");
+    };
+    // The stone wall: words away with A, and A kept down from there.
+    let mut p = evening(k, 4, &[("wWalks", &[1]), ("wMet", &[3])]);
+    p.walk_to(920, false);
+    to(&mut p, "HushMill", pad::A);
+    let mut frames = 0;
+    while p.in_native("HushMill") && frames < 400 {
+        p.hold(pad::A, 1);
+        frames += 1;
+    }
+    assert_ne!(p.byte("wSailStill"), 0, "the mill goes on");
+    assert!((200..300).contains(&frames), "{frames} frames");
+    p.talk(Choice::Keep);
+    drop(p);
+    // And a direction goes on with the walk at once, before and while hushing.
+    for wait in [0, 100] {
+        let mut p = evening(k, 4, &[("wWalks", &[1]), ("wMet", &[3])]);
+        p.walk_to(920, false);
+        to(&mut p, "HushMill", pad::DOWN);
+        p.hold(0, 5);
+        p.hold(pad::A, wait);
+        p.hold(pad::LEFT, 20);
+        assert_eq!(p.byte("wFrozen"), 0, "pinned after {wait}");
+        assert_eq!(p.byte("wSailStill"), 0);
+        assert!(p.word("wX") < 920);
+    }
+    // The bucket: the same, and the glint is the moment.
+    let mut far = vec![];
+    for lean in [4, 30, 50, 90] {
+        let mut p = evening(k, 0, &[("wWalks", &[1]), ("wMet", &[3])]);
+        p.walk_to(304, false);
+        to(&mut p, "SkipStones", pad::A);
+        // Kept down: sixteen frames until it counts.
+        p.hold(pad::A, 16 + lean);
+        while p.in_native("SkipStones") {
+            p.hold(0, 1);
+        }
+        far.push(p.byte("wSkips"));
+    }
+    println!("    skips after leaning 4, 30, 50 and 90 frames: {far:?}");
+    assert!(
+        far[2] > far[1] && far[1] > far[0] && far[2] > far[3],
+        "{far:?}"
+    );
+    Pass
+}
+
+/// The choir asks for more each week, a kite once up is up for good, and the last
+/// card of all is not passed over.
+fn later_evenings_know(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut long = vec![];
+    for walks in [0u8, 2, 7, 14] {
+        let mut p = evening(k, 1, &[("wWalks", &[walks]), ("wMet", &[3])]);
+        p.walk_to(430, false);
+        while !p.in_native("FrogChoir") {
+            p.hold(pad::A, 3);
+            p.hold(0, 5);
+        }
+        p.diary = Some(Diary::new(vec![], Night::default()));
+        let mut most = 0;
+        for _ in 0..4000 {
+            if !p.in_native("FrogChoir") {
+                break;
+            }
+            if p.byte("wGamePhase") == 1 {
+                if p.byte("wGameAt") == 0 {
+                    most = most.max(p.byte("wGameRound"));
+                }
+                let note = p.bytes("wGame", 8)[p.byte("wGameAt") as usize] as usize;
+                p.hold([pad::LEFT, pad::UP, pad::RIGHT][note], 3);
+                p.hold(0, 12);
+            } else {
+                p.hold(0, 1);
+            }
+        }
+        long.push(most);
+    }
+    assert_eq!(long, [4, 5, 6, 7], "notes in the last round");
+    // Let up long ago, and passed by tonight.
+    let all_but_one = [0xff, 0xff, 0xff - 2];
+    let last = |album: &[u8]| {
+        let past = [
+            ("wWalks", &[7u8][..]),
+            ("wMet", &[3]),
+            ("wDeeds", &[2]),
+            ("wAlbum", album),
+            ("wAlbumMore", &[7]),
+        ];
+        let mut p = evening(k, 5, &past);
+        p.diary = Some(Diary::new(vec![], Night::default()));
+        p.sit(200, Choice::Keep);
+        p.finish(Choice::Keep);
+        assert_eq!(p.byte("wDeeds") & 2, 2, "the kite came down");
+        let told = p.diary.as_ref().unwrap().heard.keys();
+        told.filter(|l| l.contains("Every card there is")).count()
+    };
+    assert_eq!(last(&all_but_one), 1, "the last card, and not a word");
+    assert_eq!(last(&[0xff, 0, 0]), 0, "praise for a third of them");
     Pass
 }
 
@@ -2147,7 +2478,10 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 35] = [
+const TESTS: [Test; 38] = [
+    ("hands_may_stay_down", hands_may_stay_down),
+    ("later_evenings_know", later_evenings_know),
+    ("old_lines_rest", old_lines_rest),
     ("old_saves_are_carried_over", old_saves_are_carried_over),
     (
         "things_stay_as_they_were_left",

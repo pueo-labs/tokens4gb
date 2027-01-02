@@ -23,6 +23,7 @@ DEF TOOL_COUNT EQU 7
 
 DEF WICK_ABSENT EQU 0
 DEF WICK_HERE EQU 1
+DEF WICK_RISING EQU 2    ; on its way up: drawn, and moved by the story
 
 ; Conditions the rule table may use
 DEF C_ALWAYS EQU 0
@@ -58,8 +59,8 @@ DEF C_RUSHED EQU 29      ; never sat tonight, and found n cards at most
 DEF C_MITTEN EQU 30      ; carries it: 1 knowing whose it is, 0 not
 DEF C_RACING EQU 31      ; hurrying now, and for n seconds here
 DEF C_FELL EQU 32        ; a star fell just now
-DEF C_NTH EQU 33         ; exactly n walks finished
-DEF C_TALE EQU 34        ; n steps of Wick's own story told, none tonight
+DEF C_NTH EQU 33         ; this walk has a line of its own (PICKED)
+DEF C_TALE EQU 34        ; a part of Wick's own story is due (PICKED)
 DEF C_BENCH EQU 35       ; in the seat here, with at least n walks finished
 DEF C_HAD EQU 36         ; card n was found on the walk before
 DEF C_THEN EQU 37        ; story flag n was set on the walk before
@@ -67,12 +68,14 @@ DEF C_ENCORE EQU 38      ; this kind of evening, and not for the first time
 DEF C_UNREAD EQU 39      ; left the letter last time, and has not folded it now
 
 DEF C_SWAN EQU 40        ; it is there, and in the album: 0 no, 1 yes
+DEF C_SETTLED EQU 41     ; at least n steps of Wick's own story told
 
 DEF FACT_SITTER EQU 0
 DEF FACT_RUNNER EQU 1
 DEF FACT_LOOKER EQU 2
 
 DEF ANY EQU $ff
+DEF PICKED EQU $ff       ; as a line: the one the condition has picked
 MACRO rule ; place, condition, value, tool, argument
     db \1, \2, \3, \4, \5
 ENDM
@@ -106,8 +109,7 @@ wRuleLeft: db            ; how much thinking is left for this frame
 wRejected: db            ; calls refused by the check, for tests
 wTrace: ds 24            ; the last eight calls: tool, argument, outcome
 wTraceAt: db
-DEF SAID_SIZE EQU 12
-wSaid: ds SAID_SIZE
+wPick: db                ; line chosen by a condition that picks its own
 
 SECTION "Companion code", ROM0
 ; A new place: fresh words, no unfinished business.
@@ -129,7 +131,11 @@ CompanionArrive:
     ld a, [wMet]
     and a
     jr z, .store
-    ld a, WICK_HERE
+    ld a, FL_AWAY        ; or up there for a while
+    call FlagTest
+    ld a, WICK_ABSENT
+    jr nz, .store
+    inc a
 .store
     ld [wWick], a
     ret
@@ -405,11 +411,15 @@ PolicyRules:
     and a
     jr z, .skip
     ld a, b
-    ld hl, wSaid
-    push bc
-    call BitTest
-    pop bc
-    jr nz, .skip
+    cp PICKED
+    jr nz, .line
+    ld a, [wPick]
+.line
+    ld c, a
+    ld hl, wWickAge
+    call AgeIn
+    ld b, c
+    jr c, .skip          ; and after that they rest
     ld a, T_SAY
 .fits
     cp T_REMEMBER
@@ -442,7 +452,7 @@ PolicyRules:
 .elsewhere
     inc hl
     inc hl
-    jr .rule
+    jp .rule
 .nothing
     xor a
     ld b, a
@@ -468,7 +478,7 @@ Conditions:
     dw IsMissed, IsSkipped, IsSeated, IsLeadable, IsLoner, IsWalks, IsNoted
     dw IsArrived, IsKept, IsResting, IsNight, IsBegan, IsPosted, IsRushed, IsMitten
     dw IsRacing, IsFell, IsNth, IsTale, IsBench, IsHad, IsThen, IsEncore, IsUnread
-    dw IsSwan
+    dw IsSwan, IsSettled
 Yes:
     or 1
     ret
@@ -548,19 +558,48 @@ IsBench:
     cp 2
     jp c, IsWalks
     jp No
+; The line for this very walk, if there is one.
 IsNth:
     ld a, [wObsWalks]
-    cp d
-    jp z, Yes
-    jp No
+    cp NTH_COUNT
+    jp nc, No
+    ld hl, NthLines
+    call .pick
+    inc a
+    ret
+.pick
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    ld a, [hl]
+    ld [wPick], a
+    ret
+; The next part of Wick's own story, one each evening and none too early.
 IsTale:
     ld a, [wTales + TALE_WICK]
-    cp d
-    jp nz, No
+    cp LINE_TALE_END - LINE_TALE
+    jp nc, No
+    push af
+    add LINE_TALE
+    ld [wPick], a
     ld a, FL_LIGHT_TALE
     call FlagTest
-    jp z, Yes
-    jp No
+    pop bc
+    jp nz, No
+    ld a, b
+    ld hl, TaleFrom
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    ld d, [hl]
+    jp IsWalks
+IsSettled:
+    ld a, [wTales + TALE_WICK]
+    jp AtLeast
 IsThen:
     ld a, d
     ld hl, wLastFlags
@@ -940,8 +979,9 @@ ToolRun:
     ld [hl], 0           ; a light that says it will be quiet is quiet
 .more
     push af
-    ld hl, wSaid
-    call BitSet
+    ld hl, wWickAge
+    call AgeIn
+    ld [hl], b
     pop af
     push af
     sub LINE_TALE        ; its own story goes on by one step
@@ -1088,8 +1128,8 @@ Trace:
 
 CompanionMove:
     ld a, [wWick]
-    and a
-    ret z
+    cp WICK_HERE
+    ret nz
     ld a, [wFlat]
     and a
     ret nz

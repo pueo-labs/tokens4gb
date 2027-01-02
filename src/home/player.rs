@@ -243,6 +243,7 @@ impl Player<'_> {
     pub fn talk(&mut self, choice: Choice) {
         use crate::libretro::pad;
         let mut seen_card = 255;
+        let mut looked = 0;
         for _ in 0..20000 {
             if self.byte("wFrozen") == 0 || self.byte("wOver") != 0 {
                 self.hold(0, 4);
@@ -258,7 +259,7 @@ impl Player<'_> {
             } else if self.in_native("FrogChoir") {
                 if self.byte("wGamePhase") == 1 {
                     let at = self.byte("wGameAt") as usize;
-                    let note = self.bytes("wGame", 5)[at] as usize;
+                    let note = self.bytes("wGame", 8)[at] as usize;
                     self.hold([pad::LEFT, pad::UP, pad::RIGHT][note], 3);
                     self.hold(0, 12);
                 } else {
@@ -289,6 +290,11 @@ impl Player<'_> {
                         b |= if dy > 0 { pad::DOWN } else { pad::UP };
                     }
                     self.hold(b, 1);
+                    // In the sight for this long: it was found before.
+                    looked = if b == 0 { looked + 1 } else { 0 };
+                    if looked > 90 {
+                        self.tap(pad::A);
+                    }
                 } else {
                     self.hold(0, 1);
                 }

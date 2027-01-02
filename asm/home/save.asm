@@ -7,6 +7,10 @@ DEF TALE_BRAM EQU 1
 DEF TALE_TAMSIN EQU 2
 DEF TALE_WICK EQU 3
 DEF TALE_COUNT EQU 4
+; How many evenings a line is left alone once it has been said.
+DEF REST EQU 6
+DEF WICK_AGES EQU 104
+DEF SMALL_AGES EQU 400
 
 SECTION "Kept", WRAM0
 wKeep:
@@ -55,21 +59,35 @@ wLastMore: ds MORE_SIZE  ; story flags from 40 on: last time, ever, tonight
 wEverMore: ds MORE_SIZE
 wMore: ds MORE_SIZE
 wTales: ds TALE_COUNT    ; how many steps of each story have been told
+wWalk5:                  ; layout 5 ended here
+; When each line was last said, so that it can rest. 0 is never.
+wEvening: db             ; 1 to 255 and round again
+wTaleQuill: db           ; three more stories, counted like the four above
+wTaleNan: db
+wTaleAlbum: db           ; 1 once Nan has spoken of the full album, 2 once she wrote
+wWickAge: ds WICK_AGES
+wSmallAge: ds SMALL_AGES
 wKeepEnd:
+DEF TALE_QUILL EQU wTaleQuill - wTales
+DEF TALE_NAN EQU wTaleNan - wTales
+DEF TALE_ALBUM EQU wTaleAlbum - wTales
 DEF KEEP_SIZE EQU wKeepEnd - wKeep
+DEF SIZE_5 EQU wWalk5 - wKeep
 DEF SIZE_4 EQU wWalk4 - wKeep
 DEF SIZE_3 EQU wWalk3 - wKeep
 DEF SIZE_2 EQU wWalkOld - wKeep
-ASSERT KEEP_SIZE + 6 <= 512 && SIZE_4 == 267 && SIZE_3 == 253 && SIZE_2 == 156
-DEF LAYOUT EQU 5
+ASSERT KEEP_SIZE + 6 <= 1024 && SIZE_5 == 278 && SIZE_4 == 267 && SIZE_3 == 253 && SIZE_2 == 156
+DEF LAYOUT EQU 6
 wSaveTurn: db            ; sequence of the newest copy
 wSaveState: db           ; 0 fresh cartridge, 1 loaded, 2 written and read back, 3 failed, 4 damaged
 
 SECTION "Save media", SRAM[$a000]
 sOldA: ds 256            ; layout 2, read once and then retired
 sOldB: ds 256
-sCopyA: ds 512
+sCopyA: ds 512          ; layouts 3 to 5, retired in the same way
 sCopyB: ds 512
+sCopyC: ds 1024
+sCopyD: ds 1024
 
 SECTION "Save", ROM0
 ; HL = copy, A = layout version, BC = bytes kept. Zero set when its marks and
@@ -130,16 +148,17 @@ Newer:
     ret
 
 ; Every layout there has been, the newest first: where its two copies are,
-; its version and its size. All since the third share their places. That is
-; safe, because a write always goes to the older copy and never touches the
-; other, whichever layout that one has.
+; its version and its size. The third to the fifth share their places. A write
+; goes to the two places of the newest layout only, so whatever an older one
+; left behind stays whole until both of those hold.
 MACRO layout ; first copy, second copy, version, bytes
     dw \1, \2
     db \3
     dw \4
 ENDM
 Layouts:
-    layout sCopyA, sCopyB, LAYOUT, KEEP_SIZE
+    layout sCopyC, sCopyD, LAYOUT, KEEP_SIZE
+    layout sCopyA, sCopyB, 5, SIZE_5
     layout sCopyA, sCopyB, 4, SIZE_4
     layout sCopyA, sCopyB, 3, SIZE_3
     layout sOldA, sOldB, 2, SIZE_2
@@ -268,10 +287,10 @@ SaveStore:
     ld hl, wSaveTurn
     inc [hl]
     ld a, [hl]
-    ld hl, sCopyA
+    ld hl, sCopyC
     rra
     jr nc, .which
-    ld hl, sCopyB
+    ld hl, sCopyD
 .which
     push hl
     ; Spoil the mark first, so a half-written copy can never pass.
@@ -309,13 +328,15 @@ SaveStore:
     jr nz, .state
     ; Once both new copies hold, an old layout has nothing left to offer.
     ld a, h
-    xor HIGH(sCopyA) ^ HIGH(sCopyB)
+    xor HIGH(sCopyC) ^ HIGH(sCopyD)
     ld h, a
     call NewCheck
     jr nz, .written
     xor a
     ld [sOldA], a
     ld [sOldB], a
+    ld [sCopyA], a
+    ld [sCopyB], a
 .written
     ld a, 2
 .state
