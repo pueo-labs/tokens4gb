@@ -6,10 +6,10 @@
 use rom::{
     home::{
         build::{Built, boot_check, build, tool_missing},
-        player::{Choice, Plan, Player, Symbols},
+        player::{Choice, JETTY, Plan, Player, Symbols},
         truth::{
             CLAIMS, Diary, Dice, Night, PLAIN, SEATS as SEATS_OF, fields, made_up, made_up_by_lane,
-            made_up_past,
+            made_up_past, told,
         },
         watch::Watch,
     },
@@ -70,7 +70,7 @@ impl Kit {
 }
 
 /// Layout version and where the two copies are.
-const LAYOUT: u8 = 4;
+const LAYOUT: u8 = 5;
 const COPIES: [usize; 2] = [512, 1024];
 
 fn sum(b: &[u8]) -> [u8; 2] {
@@ -409,7 +409,7 @@ const LINE_SAME_REEDS: u8 = 10;
 const LINE_OTHER_REEDS: u8 = 11;
 
 fn said(p: &Player, line: u8) -> bool {
-    p.bytes("wSaid", 8)[line as usize / 8] >> (line % 8) & 1 == 1
+    p.bytes("wSaid", 12)[line as usize / 8] >> (line % 8) & 1 == 1
 }
 
 fn wick_remembers_the_last_walk(k: &Kit) -> Outcome {
@@ -676,10 +676,19 @@ fn on_home(p: &mut Player, dice: &mut Dice, whims: u32) {
             break;
         }
         for _ in 0..200 {
-            if p.byte("wFrozen") == 1 || p.byte("wScene") == 6 {
+            if p.byte("wFrozen") == 1 || p.byte("wScene") == 6 || p.word("wX") >= JETTY {
                 break;
             }
             p.hold(pad::RIGHT, 1);
+        }
+        if p.byte("wFrozen") == 0 && p.word("wX") >= JETTY {
+            p.hold(pad::DOWN, 3);
+            for _ in 0..300 {
+                if p.byte("wFrozen") == 1 {
+                    break;
+                }
+                p.hold(0, 1);
+            }
         }
         answer(p, dice);
     }
@@ -752,6 +761,7 @@ impl Search {
                 {
                     n.repeat(last, at as usize);
                 }
+                told(dice, &past, &mut n, at as usize);
                 (n, Some(at))
             };
             let f = fields(&past, &tonight, place);
@@ -759,6 +769,7 @@ impl Search {
             let core = core_path("gambatte").unwrap();
             let c = Console::start(&core, rom, Some(&k.save_with(&f))).unwrap();
             let mut p = Player::new(c, &k.sym);
+            p.trace = self.loud;
             p.diary = Some(Diary::new(past, tonight));
             if self.loud {
                 println!("    evening {seed} from {place:?}");
@@ -813,11 +824,32 @@ struct Lie {
 }
 
 fn lies(k: &Kit) -> Vec<Lie> {
-    let names = k.sym.beside("ScriptLetter");
-    let base = k.sym.in_image("ScriptLetter") - k.sym.at("ScriptLetter");
+    // The stories fill two banks.
+    let mut v = jumps(k, "ScriptLetter");
+    v.extend(jumps(k, "PeopleNod"));
+    let rom = &k.plain.rom;
+    let mut at = k.sym.in_image("CompanionRules");
+    while rom[at] != 0xfe {
+        // Place, condition, value, tool, argument. Tool 1 speaks.
+        if rom[at + 3] == 1 && rom[at + 1] != 0 {
+            v.push(Lie {
+                name: format!("Wick line {} always", rom[at + 4]),
+                at: at + 1,
+                bytes: vec![0],
+            });
+        }
+        at += 5;
+    }
+    v
+}
+
+/// Every choice in the bank from this name on.
+fn jumps(k: &Kit, first: &str) -> Vec<Lie> {
+    let names = k.sym.beside(first);
+    let base = k.sym.in_image(first) - k.sym.at(first);
     let rom = &k.plain.rom;
     let mut v = vec![];
-    for at in k.sym.at("ScriptLetter")..0x7ff0 {
+    for at in k.sym.at(first)..0x7ff0 {
         let b = &rom[base + at..];
         // Operations are below 32 and letters above, so words never match.
         let (to, always, never) = match b[0] {
@@ -832,7 +864,7 @@ fn lies(k: &Kit) -> Vec<Lie> {
             .1;
         for (_, n) in names
             .iter()
-            .filter(|n| n.0 == to && n.1.starts_with("Script"))
+            .filter(|n| n.0 == to && (n.1.starts_with("Script") || n.1.contains("Talk")))
         {
             for (how, bytes) in [("always", &always), ("never", &never)] {
                 v.push(Lie {
@@ -842,18 +874,6 @@ fn lies(k: &Kit) -> Vec<Lie> {
                 });
             }
         }
-    }
-    let mut at = k.sym.in_image("CompanionRules");
-    while rom[at] != 0xfe {
-        // Place, condition, value, tool, argument. Tool 1 speaks.
-        if rom[at + 3] == 1 && rom[at + 1] != 0 {
-            v.push(Lie {
-                name: format!("Wick line {} always", rom[at + 4]),
-                at: at + 1,
-                bytes: vec![0],
-            });
-        }
-        at += 5;
     }
     v
 }
@@ -874,19 +894,19 @@ fn false_lines_are_caught(k: &Kit) -> Outcome {
         [
             ("Wick line 6 always", "You don't stop much", 0),
             ("Wick line 19 always", "A mitten, small", 0),
-            ("ScriptMole always ScriptMole.you", "So that was you", 0),
+            ("MoleTalk always MoleTalk.you", "So that was you", 0),
             (
-                "ScriptMole.again always ScriptMole.knows",
+                "MoleTalk.again always MoleTalk.knows",
                 "My relief is here",
                 6,
             ),
-            ("ScriptOwl always ScriptOwl.again", "", 8),
-            ("ScriptBram always ScriptBram.once", "gone again", 0),
-            ("ScriptPell always ScriptPell.again", "", 0),
+            ("OwlTalk always OwlTalk.again", "", 8),
+            ("BramTalk always BramTalk.once", "gone again", 0),
+            ("PellTalk always PellTalk.again", "", 0),
             (
                 "ScriptAgain.rain always ScriptAgain.high",
                 "sang high last time",
-                15,
+                66,
             ),
         ]
         .into_iter()
@@ -984,18 +1004,24 @@ fn nothing_untrue_is_said(k: &Kit) -> Outcome {
     Pass
 }
 
-/// Save memory of the third layout lies where the fourth one goes. Each write
+/// Save memory of the third and fourth layouts lies where the fifth goes. Each write
 /// takes the place of the older copy, so a good one is there throughout.
-fn third_layout_is_carried_over(k: &Kit) -> Outcome {
+fn later_layouts_are_carried_over(k: &Kit) -> Outcome {
     if core_path("gambatte").is_none() {
         return Skipped("no gambatte core".into());
     }
-    let size = k.sym.at("wWalk3") - k.sym.at("wKeep");
-    assert_eq!(size, 253);
+    for (layout, end, size) in [(3, "wWalk3", 253), (4, "wWalk4", 267)] {
+        assert_eq!(k.sym.at(end) - k.sym.at("wKeep"), size);
+        layout_is_carried_over(k, layout, end, size);
+    }
+    Pass
+}
+
+fn layout_is_carried_over(k: &Kit, layout: u8, end: &str, size: usize) {
     let now = k.sym.at("wKeepEnd") - k.sym.at("wKeep");
     let copy = |turn: u8, walks: u8| {
         let mut c = vec![0; 4 + size];
-        c[..4].copy_from_slice(&[b'W', b'H', 3, turn]);
+        c[..4].copy_from_slice(&[b'W', b'H', layout, turn]);
         c[k.field("wAlbum")..][..3].copy_from_slice(&[0x11, 0x22, 3]);
         c[k.field("wWalks")] = walks;
         c[k.field("wLastKept")..][..6].copy_from_slice(&FULL.tunes);
@@ -1033,8 +1059,8 @@ fn third_layout_is_carried_over(k: &Kit) -> Outcome {
         (p.bytes("wLastKept", 6), p.byte("wDeeds")),
         (FULL.tunes.to_vec(), 3)
     );
-    let more = k.sym.at("wKeepEnd") - k.sym.at("wWalk3");
-    assert!(p.bytes("wWalk3", more).iter().all(|b| *b == 0));
+    let more = k.sym.at("wKeepEnd") - k.sym.at(end);
+    assert!(p.bytes(end, more).iter().all(|b| *b == 0));
     let one = p.c.save();
     p.go_on(true);
     let two = p.c.save();
@@ -1042,15 +1068,15 @@ fn third_layout_is_carried_over(k: &Kit) -> Outcome {
     // The first write went over the older copy and left the newer alone.
     let [a, b] = COPIES;
     assert_eq!(
-        one[a..a + 259],
-        old[a..a + 259],
+        one[a..a + 6 + size],
+        old[a..a + 6 + size],
         "the newer copy was touched"
     );
-    assert_eq!(one[b..b + 4], [b'W', b'H', 4, 9]);
+    assert_eq!(one[b..b + 4], [b'W', b'H', 5, 9]);
     assert!(newest(&one, now).is_some() && newest(&two, now).is_some());
     assert_eq!((told(&one), told(&two)), ((1, 4), (1, 4)));
     // Cut that first write anywhere: the old copy still carries the walk.
-    for cut in [0, 1, 3, 4, 50, 200, 258, 260, now + 5] {
+    for cut in [0, 1, 3, 4, 50, 200, 5 + size, 7 + size, now + 5] {
         let mut half = old.clone();
         half[b] = 0;
         half[b + 1..b + 1 + cut].copy_from_slice(&one[b + 1..b + 1 + cut]);
@@ -1061,7 +1087,6 @@ fn third_layout_is_carried_over(k: &Kit) -> Outcome {
     bad[a + 40] ^= 1;
     bad[b + 40] ^= 1;
     assert_eq!(told(&bad).0, 4);
-    Pass
 }
 
 // ---- what the world does in answer ------------------------------------------
@@ -1131,6 +1156,21 @@ fn things_stay_as_they_were_left(k: &Kit) -> Outcome {
     Pass
 }
 
+/// Down the jetty, into the last seat, and on until the song begins.
+fn to_the_song(p: &mut Player) {
+    p.walk_to(JETTY, true);
+    p.hold(pad::DOWN, 3);
+    for _ in 0..1000 {
+        if p.in_native("Finale") {
+            return;
+        }
+        let b = if p.byte("wFrozen") == 1 { pad::A } else { 0 };
+        p.hold(b, 3);
+        p.hold(0, 3);
+    }
+    panic!("no song at the end of the jetty");
+}
+
 /// Nan says the song is in the book. Turn the power off while she says it, and
 /// it is. Her paper comes up once, with her name on it.
 fn the_song_is_kept_before_she_says_so(k: &Kit) -> Outcome {
@@ -1138,18 +1178,7 @@ fn the_song_is_kept_before_she_says_so(k: &Kit) -> Outcome {
         return Skipped("no gambatte core".into());
     }
     let mut p = evening(k, 5, &[("wKept", &[1, 2, 0, 0, 0, 0]), ("wMet", &[3])]);
-    p.walk_to(700, true);
-    while !p.in_native("Finale") {
-        p.hold(
-            if p.byte("wFrozen") == 1 {
-                pad::A
-            } else {
-                pad::RIGHT
-            },
-            4,
-        );
-        p.hold(0, 4);
-    }
+    to_the_song(&mut p);
     p.hold(0, 300);
     let words = |p: &Player| p.c.peek(0x9c00, 64).unwrap();
     let read = |v: &[u8]| -> String { v.iter().map(|t| t.wrapping_sub(96) as char).collect() };
@@ -1263,6 +1292,232 @@ fn left_alone_it_dozes_off(k: &Kit) -> Outcome {
     assert_eq!((p.word("wX"), p.byte("wFrozen")), (x, 0));
     p.hold(pad::RIGHT, 30);
     assert!(p.word("wX") > x);
+    Pass
+}
+
+/// Everybody, on many evenings, asked again and again. Nobody raises a sheet
+/// with a name and no words, and once all is said there is no button to press.
+fn nobody_is_lost_for_words(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let people = [
+        (0, 140, "Pell"),
+        (2, 648, "Tamsin"),
+        (3, 628, "Bram"),
+        (4, 601, "Quill"),
+        (5, 512, "Nan"),
+    ];
+    // Any choice for the card or the question, then as many presses as it takes.
+    let ask = |rom: &[u8], place: u8, x: u16, walks: u8, deeds: bool| {
+        let all = [0xff; 5];
+        let none = [0; 5];
+        // What was done before, without anything done tonight.
+        let past: &[u8] = if walks > 0 && deeds { &all } else { &none };
+        let album = [if deeds { 0xff } else { 0 }; 3];
+        let (w, at) = ([walks], [place]);
+        let tales = [walks.min(6); 4];
+        let more = k.save_with(&[
+            ("wUnderway", &[1]),
+            ("wAtPlace", &at),
+            ("wWalks", &w),
+            ("wMet", &[3]),
+            ("wAlbum", &album),
+            ("wEverFlags", past),
+            ("wLastFlags", past),
+            ("wTales", if deeds { &tales } else { &[0; 4] }),
+        ]);
+        let c = Console::start(&core_path("gambatte").unwrap(), rom, Some(&more)).unwrap();
+        let mut p = Player::new(c, &k.sym);
+        p.begin(false);
+        p.walk_to(x, true);
+        p.diary = Some(Diary::new(vec![], Night::default()));
+        let mut said = 0;
+        for _ in 0..9 {
+            p.hold(pad::A, 3);
+            p.hold(0, 3);
+            said += p.byte("wFrozen") as u32;
+            p.talk(Choice::Keep);
+            p.hold(0, 30);
+        }
+        let d = p.diary.take().unwrap();
+        let blank = d.wrong.iter().filter(|w| w.contains("no words")).count();
+        // Somebody is near, and not marked as having said it all.
+        let near = p.byte("wPrompt");
+        let shown = near > 0 && p.byte("wSpent") >> (near - 1) & 1 == 0;
+        (said, blank, shown, d.heard.len())
+    };
+    let mut asked = 0;
+    for (place, x, name) in people {
+        for walks in [0, 1, 2, 4, 5, 8, 14, 20] {
+            for deeds in [false, true] {
+                let (said, blank, prompt, lines) = ask(&k.plain.rom, place, x, walks, deeds);
+                let who = format!("{name} on walk {}, deeds {deeds}", walks + 1);
+                assert!(said > 0 && lines > 0, "{who} says nothing at all");
+                assert_eq!(blank, 0, "{who}: a name with no words");
+                assert!(!prompt, "{who}: a button with nothing behind it");
+                asked += 1;
+            }
+        }
+    }
+    println!("    {asked} people asked nine times each");
+    // Known bad: Tamsin raises the sheet first, as they used to.
+    let mut rom = k.plain.rom.clone();
+    let at = k.sym.in_image("MoleTalk");
+    assert_eq!(rom[at + 4], 2, "the sheet comes second");
+    let hum = rom[at..at + 4].to_vec();
+    let end = (at + 6..).find(|i| rom[*i] == 0).unwrap() + 1;
+    let who = rom[at + 4..end].to_vec();
+    rom[at..at + who.len()].copy_from_slice(&who);
+    rom[at + who.len()..end].copy_from_slice(&hum);
+    assert!(ask(&rom, 2, 648, 3, true).1 > 0, "the fault was not seen");
+    Pass
+}
+
+/// Words in a row of the full page that postcards are on.
+fn page_row(p: &Player, row: usize) -> String {
+    let map = p.c.peek(0x9800 + 32 * row, 20).unwrap();
+    let letter = |t: &u8| match t {
+        128..220 => (t - 96) as char,
+        _ => ' ',
+    };
+    map.iter().map(letter).collect::<String>().trim().into()
+}
+
+/// A second card from one place names both tunes and can play each.
+fn the_swap_says_what_is_what(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let kept = |answer: u16| {
+        let save: [(&str, &[u8]); 2] = [("wKept", &[2, 0, 0, 0, 0, 0]), ("wCards", &[2, 0, 0])];
+        let mut p = evening(k, 0, &save);
+        p.walk_to(440, false);
+        let named = |p: &Player| (12..18).any(|r| page_row(p, r) == "A Take The bell");
+        for _ in 0..400 {
+            if named(&p) {
+                break;
+            }
+            p.hold(pad::A, 3);
+            p.hold(0, 9);
+        }
+        assert!(named(&p), "the new tune has no name");
+        assert!((12..18).any(|r| page_row(&p, r) == "B Keep Flat stones"));
+        let hear = |p: &mut Player, b| {
+            p.hold(b, 3);
+            p.hold(0, 20);
+            p.bytes("wHomeTune", 12)
+        };
+        let old = hear(&mut p, pad::LEFT);
+        let new = hear(&mut p, pad::RIGHT);
+        assert_ne!(old, new, "both buttons play one tune");
+        assert_eq!(hear(&mut p, pad::LEFT), old);
+        picture_held(&p, "swapping");
+        p.hold(answer, 3);
+        p.hold(0, 60);
+        p.byte("wKept")
+    };
+    assert_eq!((kept(pad::B), kept(pad::A)), (2, 1));
+    Pass
+}
+
+/// The end of the jetty is not the end of the walk. Sitting there is.
+fn the_jetty_waits(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut p = evening(k, 5, &[]);
+    p.walk_to(680, true);
+    p.hold(pad::RIGHT | pad::B, 600);
+    assert_eq!((p.byte("wFrozen"), p.byte("wScene")), (0, 5), "it ended");
+    assert!(p.word("wX") <= JETTY + 8, "off the end");
+    p.hold(pad::LEFT, 60);
+    assert!(p.word("wX") < JETTY - 20, "no way back");
+    p.sit(JETTY, Choice::Keep);
+    assert_eq!(p.byte("wWalks"), 1);
+    picture_held(&p, "the jetty");
+    Pass
+}
+
+/// Words at a seat do not wait for somebody who has gone.
+fn unread_words_turn_by_themselves(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    for (place, x) in SEATS_OF.iter().enumerate() {
+        let Some(x) = x else { continue };
+        let mut p = evening(k, place as u8, &[("wWalks", &[1]), ("wMet", &[3])]);
+        p.walk_to(*x, false);
+        p.hold(pad::DOWN, 4);
+        p.until(1200, "words at the seat", |p| p.byte("wFrozen") == 1);
+        p.until(4 * 3600, "the words to go", |p| p.byte("wFrozen") == 0);
+        p.until(3600, "sleep", |p| p.byte("wSleep") == 1);
+        picture_held(&p, "nobody there");
+    }
+    // Known bad: words somebody asked for do wait.
+    let mut p = evening(k, 0, &[]);
+    p.walk_to(140, false);
+    p.tap(pad::A);
+    p.hold(0, 3000);
+    assert_eq!(p.byte("wFrozen"), 1);
+    Pass
+}
+
+fn bells_are_even(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut gaps = vec![];
+    for wait in 0..4 {
+        let mut p = evening(k, 2, &[]);
+        p.walk_to(724, false);
+        p.hold(0, 7 * wait);
+        for _ in 0..400 {
+            if p.in_native("SignalBells") {
+                break;
+            }
+            p.hold(pad::A, 3);
+            p.hold(0, 5);
+        }
+        p.until(200, "the first bell", |p| p.byte("wGame") == 2);
+        let mut between = [0u64; 2];
+        for (gap, left) in between.iter_mut().zip([1, 0]) {
+            let from = p.c.frame;
+            p.until(200, "a bell", |p| p.byte("wGame") == left);
+            *gap = p.c.frame - from;
+        }
+        assert!(between[0].abs_diff(between[1]) <= 1, "{between:?}");
+        gaps.push(between[0]);
+    }
+    println!("    {gaps:?} frames between bells");
+    assert!(gaps.iter().all(|g| (50..100).contains(g)));
+    Pass
+}
+
+/// A swan, a slow card and somebody home again, each on its own evening and no
+/// sooner.
+fn later_evenings_bring_more(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let more = |place: u8, x: u16, walks: u8, tales: u8| {
+        let w = [walks];
+        let t = [tales, 0, 0, 0];
+        let save: [(&str, &[u8]); 3] = [("wWalks", &w), ("wMet", &[3]), ("wTales", &t)];
+        let mut p = evening(k, place, &save);
+        p.walk_to(x, false);
+        for _ in 0..4 {
+            p.hold(pad::A, 3);
+            p.hold(0, 3);
+            p.talk(Choice::Keep);
+            p.hold(0, 20);
+        }
+        p.byte("wAlbumMore")
+    };
+    assert_eq!((more(0, 372, 4, 3), more(0, 372, 4, 2)), (1, 0), "swan");
+    assert_eq!((more(0, 372, 3, 3)), 0, "swan too soon");
+    assert_eq!((more(3, 487, 9, 0), more(3, 487, 8, 0)), (2, 0), "post");
+    assert_eq!((more(5, 330, 19, 0), more(5, 330, 18, 0)), (4, 0), "snail");
     Pass
 }
 
@@ -1411,17 +1666,7 @@ fn steps_join_the_song(k: &Kit) -> Outcome {
     }
     let sung = |lifts: [u8; 12]| {
         let mut p = evening(k, 5, &[("wLifts", &lifts), ("wKept", &[1, 2, 0, 1, 1, 0])]);
-        p.walk_to(700, true);
-        for _ in 0..3000 {
-            if p.in_native("Finale") {
-                break;
-            }
-            p.hold(pad::RIGHT, 1);
-            if p.byte("wFrozen") == 1 {
-                p.hold(pad::A, 3);
-                p.hold(0, 3);
-            }
-        }
+        to_the_song(&mut p);
         let mut heard = vec![];
         let mut last = p.byte("wHomeSang");
         while p.in_native("Finale") {
@@ -1815,7 +2060,7 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 29] = [
+const TESTS: [Test; 35] = [
     ("old_saves_are_carried_over", old_saves_are_carried_over),
     (
         "things_stay_as_they_were_left",
@@ -1854,7 +2099,19 @@ const TESTS: [Test; 29] = [
     ),
     ("left_alone_it_dozes_off", left_alone_it_dozes_off),
     ("small_answers", small_answers),
-    ("third_layout_is_carried_over", third_layout_is_carried_over),
+    (
+        "later_layouts_are_carried_over",
+        later_layouts_are_carried_over,
+    ),
+    ("nobody_is_lost_for_words", nobody_is_lost_for_words),
+    ("the_swap_says_what_is_what", the_swap_says_what_is_what),
+    ("the_jetty_waits", the_jetty_waits),
+    (
+        "unread_words_turn_by_themselves",
+        unread_words_turn_by_themselves,
+    ),
+    ("bells_are_even", bells_are_even),
+    ("later_evenings_bring_more", later_evenings_bring_more),
     ("a_silent_walk_is_allowed", a_silent_walk_is_allowed),
     (
         "every_place_has_its_own_music",

@@ -76,7 +76,7 @@ fn generate(dir: &Path) -> Result<String, String> {
     writeln!(
         defs,
         "DEF TILE_SPACE EQU 128\nDEF TILE_RULE EQU 223\nDEF TILE_CURSOR EQU 222\nDEF TILE_MORE EQU 220\n\
-         DEF CARD_COUNT EQU 24\nDEF SAIL_TILE EQU 1\nDEF SAIL_COLUMN EQU {}\nDEF SAIL_ROW EQU {}",
+         DEF CARD_COUNT EQU 27\nDEF SAIL_TILE EQU 1\nDEF SAIL_COLUMN EQU {}\nDEF SAIL_ROW EQU {}",
         places::SAIL_AT.0,
         places::SAIL_AT.1
     )
@@ -379,7 +379,7 @@ pub fn preview(dir: &Path) -> Result<(), String> {
         }
         put(&format!("place{i}"), &all)?;
     }
-    let mut sheet = Canvas::new(6 * 132, 4 * 84, 1);
+    let mut sheet = Canvas::new(6 * 132, 5 * 84, 1);
     for (i, c) in cards::all().iter().enumerate() {
         let (ox, oy) = (i as i32 % 6 * 132 + 2, i as i32 / 6 * 84 + 2);
         for y in 0..80 {

@@ -58,6 +58,15 @@ DEF C_RUSHED EQU 29      ; never sat tonight, and found n cards at most
 DEF C_MITTEN EQU 30      ; carries it: 1 knowing whose it is, 0 not
 DEF C_RACING EQU 31      ; hurrying now, and for n seconds here
 DEF C_FELL EQU 32        ; a star fell just now
+DEF C_NTH EQU 33         ; exactly n walks finished
+DEF C_TALE EQU 34        ; n steps of Wick's own story told, none tonight
+DEF C_BENCH EQU 35       ; in the seat here, with at least n walks finished
+DEF C_HAD EQU 36         ; card n was found on the walk before
+DEF C_THEN EQU 37        ; story flag n was set on the walk before
+DEF C_ENCORE EQU 38      ; this kind of evening, and not for the first time
+DEF C_UNREAD EQU 39      ; left the letter last time, and has not folded it now
+
+DEF C_SWAN EQU 40        ; it is there, and in the album: 0 no, 1 yes
 
 DEF FACT_SITTER EQU 0
 DEF FACT_RUNNER EQU 1
@@ -92,12 +101,13 @@ wWickClock: db           ; quarter seconds left for it
 wWickGlow: db
 wWickWords: db
 wRuleAt: dw              ; where the rules go on next frame, 0 when none are open
-wRuleLeft: db
+wRuleLeft: db            ; how much thinking is left for this frame
 
 wRejected: db            ; calls refused by the check, for tests
 wTrace: ds 24            ; the last eight calls: tool, argument, outcome
 wTraceAt: db
-wSaid: ds 8
+DEF SAID_SIZE EQU 12
+wSaid: ds SAID_SIZE
 
 SECTION "Companion code", ROM0
 ; A new place: fresh words, no unfinished business.
@@ -177,7 +187,7 @@ CompanionThink:
 CompanionDecide:
     ldh a, [hBank]
     push af
-    ld a, BANK("Story")
+    ld a, BANK(CompanionRules)
     call SetBank
     call PolicyChoose
     jr c, .undecided
@@ -344,19 +354,21 @@ NewAhead:
 PolicyChoose:
     jp PolicyRules
 
-; First rule that holds and would still do something. A few each frame.
+; First rule that holds and would still do something. A few each frame: to work
+; out a condition counts three, and to pass over another place's rule one.
+DEF THINKING EQU 7
 PolicyRules:
     ld hl, wRuleAt
     ld a, [hli]
     ld h, [hl]
     ld l, a
-    ld a, 2
+    ld a, THINKING
     ld [wRuleLeft], a
 .rule
     ld a, [wRuleLeft]
-    and a
-    jr z, .later
     dec a
+    bit 7, a
+    jr nz, .later
     ld [wRuleLeft], a
     ld a, [hli]
     cp $fe
@@ -366,14 +378,17 @@ PolicyRules:
     ld c, a              ; condition
     ld a, [hli]
     ld d, a              ; value
-    push hl
     ld a, b
     cp ANY
     jr z, .here
     ld a, [wObsPlace]
     cp b
-    jr nz, .skip
+    jr nz, .elsewhere
 .here
+    push hl
+    ld a, [wRuleLeft]
+    sub 2
+    ld [wRuleLeft], a
     call Condition
     jr z, .skip
     pop hl
@@ -424,6 +439,7 @@ PolicyRules:
     ret
 .skip
     pop hl
+.elsewhere
     inc hl
     inc hl
     jr .rule
@@ -451,7 +467,8 @@ Conditions:
     dw IsSatNew, IsTurned, IsAll, IsAlways, IsMet, IsIgnored, IsStill, IsFlag
     dw IsMissed, IsSkipped, IsSeated, IsLeadable, IsLoner, IsWalks, IsNoted
     dw IsArrived, IsKept, IsResting, IsNight, IsBegan, IsPosted, IsRushed, IsMitten
-    dw IsRacing, IsFell
+    dw IsRacing, IsFell, IsNth, IsTale, IsBench, IsHad, IsThen, IsEncore, IsUnread
+    dw IsSwan
 Yes:
     or 1
     ret
@@ -521,9 +538,62 @@ InSeat:
 .no
     xor a
     ret
+IsBench:
+    call InSeat
+    ret z
+    ld a, [wObsPlace]
+    cp P_HOUSE
+    jp nz, IsWalks
+    ld a, [wX + 1]       ; not in the last seat: the song is about to begin
+    cp 2
+    jp c, IsWalks
+    jp No
+IsNth:
+    ld a, [wObsWalks]
+    cp d
+    jp z, Yes
+    jp No
+IsTale:
+    ld a, [wTales + TALE_WICK]
+    cp d
+    jp nz, No
+    ld a, FL_LIGHT_TALE
+    call FlagTest
+    jp z, Yes
+    jp No
+IsThen:
+    ld a, d
+    ld hl, wLastFlags
+    jp BitTest
+IsSwan:
+    ld a, FL_SWAN
+    call FlagTest
+    ret z
+    ld a, [wAlbumMore]
+    and 1 << (CARD_SWAN - 24)
+    cp d
+    jp z, Yes
+    jp No
+IsUnread:
+    ld a, FL_BOAT
+    call FlagTest
+    jp nz, No
+    ld a, FL_BOAT        ; it may have been folded later on that walk
+    ld hl, wLastFlags
+    call BitTest
+    jp nz, No
+    ld a, FL_LET_LIE - FLAGS_FIRST
+    ld hl, wLastMore
+    jp BitTest
+IsEncore:
+    ld a, [wObsWalks]
+    cp 6
+    jp nc, IsNight
+    jp No
 IsSeatHad:
     call InSeat
     ret z
+IsHad:
     ld a, d
     ld hl, wLastCards
     jp BitTest
@@ -711,10 +781,34 @@ IsLoner:
 IsWalks:
     ld a, [wObsWalks]
     jp AtLeast
-; A habit, unless it is plain to see here tonight already.
+; A habit: in long memory, on the last walk too, and not plain to see here
+; tonight already.
 IsNoted:
+    push de
+    push bc
     ld a, d
     and a                ; FACT_SITTER
+    ld hl, wLastSat
+    jr z, .last
+    ld hl, wLastHurried
+.last
+    ld b, 6
+    ld c, 0
+.most
+    ld a, [hli]
+    cp c
+    jr c, .less
+    ld c, a
+.less
+    dec b
+    jr nz, .most
+    ld a, c
+    pop bc
+    pop de
+    cp 8
+    jp c, No
+    ld a, d
+    and a
     ld hl, wSat
     jr z, .tonight
     ld hl, wHurried
@@ -848,6 +942,16 @@ ToolRun:
     push af
     ld hl, wSaid
     call BitSet
+    pop af
+    push af
+    sub LINE_TALE        ; its own story goes on by one step
+    cp LINE_TALE_END - LINE_TALE
+    jr nc, .told
+    ld hl, wTales + TALE_WICK
+    inc [hl]
+    ld a, FL_LIGHT_TALE
+    call FlagSet
+.told
     pop af
     ld l, a
     ld h, 0
@@ -1044,6 +1148,13 @@ CompanionMove:
     ld l, a
     pop bc
 .bob
+    ld a, [wPrompt]
+    and a
+    jr z, .free
+    ld a, b              ; higher, clear of the button over the walker
+    sub 14
+    ld b, a
+.free
     ldh a, [hFrame]
     add a
     ld e, a

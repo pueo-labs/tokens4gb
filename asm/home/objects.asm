@@ -52,6 +52,9 @@ DrawObjects:
     ld a, [wScene]
     cp P_ORCHARD
     call z, DrawSwing
+    ld a, [wScene]
+    cp P_HILL
+    call z, DrawString
 .effects
     call DrawEffects
     call DrawWeather
@@ -230,6 +233,17 @@ DrawPrompt:
     ld a, [wPrompt]
     and a
     ret z
+    ; Nothing more to say, no button to press for it.
+    ld b, a
+    ld a, [wSpent]
+.turn
+    dec b
+    jr z, .mine
+    rra
+    jr .turn
+.mine
+    rra
+    ret c
     ld hl, wX
     ld a, [hli]
     ld h, [hl]

@@ -260,7 +260,7 @@ pub struct Card {
 type Paint = fn(&mut Pic);
 
 /// Order matches the card numbers in `story.asm`.
-const CARDS: [(&str, Paint); 24] = [
+const CARDS: [(&str, Paint); 27] = [
     ("bell", |p| {
         p.wash(0, 46, 2.7, 0.9);
         p.stars(3, 16, 30);
@@ -884,6 +884,92 @@ const CARDS: [(&str, Paint); 24] = [
             p.note(x - 2, y - 14 - (i as i32 % 2) * 5, 0);
         }
         p.lake(44, 0.5);
+    }),
+    ("swan", |p| {
+        p.wash(0, 30, 2.9, 1.4);
+        p.stars(171, 16, 22);
+        p.hills(30, 8, 1.2, 3);
+        p.lake(30, 0.5);
+        // Calm water round a large white bird, and a cap on the far bridge.
+        p.glow(70, 56, 30);
+        p.0.oval(74, 58, 28, 12, 3);
+        p.0.oval(74, 58, 26, 10, 0);
+        p.0.poly(&[(88, 52), (108, 40), (102, 62)], 3);
+        p.0.poly(&[(88, 53), (105, 43), (100, 60)], 0);
+        p.0.line((66, 56), (92, 60), 1);
+        p.0.line((70, 62), (90, 64), 1);
+        let neck = [(54, 56), (48, 50), (45, 43), (45, 36), (47, 29), (50, 22)];
+        for (fat, shade) in [(5, 3), (3, 0)] {
+            for w in neck.windows(2) {
+                for t in 0..6 {
+                    let mid = |a: i32, b: i32| a + (b - a) * t / 6;
+                    p.0.disc(mid(w[0].0, w[1].0), mid(w[0].1, w[1].1), fat, shade);
+                }
+            }
+            p.0.disc(50, 21, fat + 2, shade);
+        }
+        p.0.disc(50, 21, 5, 0);
+        p.0.poly(&[(44, 20), (34, 25), (45, 26)], 3);
+        p.0.rect(47, 19, 2, 2, 3);
+        for (x, y, n) in [(30, 70, 40), (62, 73, 44), (48, 76, 30), (104, 68, 14)] {
+            p.0.rect(x, y, n, 1, 0);
+        }
+        p.small(108, 14, "SPR_HERON", false);
+        p.small(108, -2, "SPR_HERON_TOP", false);
+    }),
+    ("post", |p| {
+        // The back of a card: a stamp, an address in slow writing, a trail.
+        p.wash(0, 80, 2.0, 1.6);
+        p.0.rect(10, 8, 108, 64, 3);
+        p.0.rect(11, 9, 106, 62, 0);
+        p.0.rect(64, 14, 1, 52, 2);
+        p.0.rect(94, 13, 19, 19, 3);
+        p.0.rect(95, 14, 17, 17, 1);
+        p.small(95, 13, "SPR_BOAT", false);
+        for (x, r) in [(86, 9), (86, 7)] {
+            for a in 0..40 {
+                let t = a as f32 * std::f32::consts::TAU / 40.0;
+                p.0.set(
+                    x + (r as f32 * t.cos()) as i32,
+                    24 + (r as f32 * t.sin()) as i32,
+                    2,
+                );
+            }
+        }
+        for (y, n) in [(40, 40), (48, 34), (56, 22)] {
+            for x in 0..n {
+                let up = ((x as f32 * 0.9).sin() * 1.6) as i32;
+                p.0.set(71 + x, y + up, 3);
+            }
+        }
+        for (y, n) in [(18, 42), (26, 36), (34, 44), (42, 28)] {
+            for x in 0..n {
+                let up = ((x as f32 * 0.7).sin() * 1.8) as i32;
+                p.0.set(16 + x, y + up, 3);
+            }
+        }
+        for x in 11..96 {
+            let y = 62 + ((x as f32 * 0.09).sin() * 3.0) as i32;
+            p.0.rect(x, y, 1, 4, 1);
+            p.0.set(x, y, 2);
+        }
+        p.small(94, 53, "SPR_MOSS", true);
+    }),
+    ("back", |p| {
+        p.wash(0, 54, 2.8, 0.9);
+        p.stars(181, 14, 24);
+        p.hills(54, 12, 2.2, 2);
+        p.glow(100, 44, 22);
+        p.house(85, 56);
+        p.0.rect(0, 56, WIDTH, 24, 3);
+        // A long bright trail from the edge of the card to the step.
+        for x in 0..88 {
+            let y = 70 + ((x as f32 * 0.08).sin() * 4.0) as i32;
+            p.0.rect(x, y, 1, 3, if x % 7 == 3 { 1 } else { 0 });
+        }
+        p.0.rect(96, 54, 20, 4, 0);
+        p.0.rect(92, 58, 28, 4, 1);
+        p.big(70, 40, "SPR_MOSS", true);
     }),
 ];
 

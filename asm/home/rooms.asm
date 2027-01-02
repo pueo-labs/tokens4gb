@@ -1,6 +1,17 @@
 ; The quiet rooms around the walk: title, menus, postcards and the song page.
 ; This code shares a bank with the words it shows.
-SECTION FRAGMENT "Story", ROMX
+SECTION "Rooms", ROMX
+
+PlaceNames: dw .0, .1, .2, .3, .4, .5
+.0: db "The Ferry Bridge", 10, "Lamps coming on", 0
+.1: db "The Reeds", 10, "Mind the planks", 0
+.2: db "The Night Halt", 10, "Trains by request", 0
+.3: db "The Orchard", 10, "Please shut gate", 0
+.4: db "Windmill Hill", 10, "All of the sky", 0
+.5: db "The Lake House", 10, "Somebody is in", 0
+
+; Instead of the first name on the first walk: the first thing to know.
+FirstPlate: db "The Ferry Bridge", 10, "Right: walk home", 0
 
 ; ---- title ------------------------------------------------------------------
 
@@ -171,6 +182,7 @@ PauseMenu:
     ldh [hCount], a
     call CaptionDrop
     xor a
+    ld [wPrompt], a      ; no bubble over the list or the page
     ld [wChoice], a
     ld de, MenuPause
     ld b, 3
@@ -626,7 +638,7 @@ Album:
     ld [wPage], a
 .page
     ld a, [wPage]
-    ld hl, wAlbum
+    call AlbumAt
     call BitTest
     jr z, .missing
     ld a, [wPage]
@@ -722,7 +734,7 @@ AlbumHint:
 .show
     jp HintWords
 
-; "No 7 of 24" along the bottom.
+; "No 7 of 27" along the bottom.
 AlbumCount:
     ld hl, wText
     ld [hl], "N"
@@ -756,7 +768,7 @@ TextAhead: db "...", 0
 TextKeys: db "A Hear it  B Back", 0
 TextKeysBook: db "A Hear B Back < >", 0
 TextKept: db "All kept. You walk", 10, "on next time from", 10
-TextOf: db " of 24 ", 0
+TextOf: db " of 27 ", 0
 TextBack: db "B Back", 0
 
 ; Rows of the song page: five letters, then up to eleven.
@@ -795,3 +807,169 @@ Tune14: tune "Meteors"
 Tune15: tune "Front door"
 Tune16: tune "The jetty"
 Tune17: tune "One minute"
+
+; ---- a tune for a tune --------------------------------------------------------
+
+; The tune kept here so far against the one on the card. Both by name, and both
+; can be heard again. Returns A = 0 to take the new one.
+SwapAsk:
+    ld de, TextTake
+    ld hl, MapBack + 32 * 15 + 1
+    call PrintLine
+    ld a, [wCardNow]
+    call .name
+    call CardPlace
+    push hl
+    ld hl, wKept
+    add hl, de
+    ld b, [hl]
+    pop hl
+    ld a, e
+    add a
+    add e
+    add b
+    dec a
+    ld [wGame], a        ; the old tune, 0 to 17
+    ld de, TextStay
+    ld hl, MapBack + 32 * 16 + 1
+    call PrintLine
+    ld a, [wGame]
+    call .name
+    ld de, TextBoth
+    ld hl, MapBack + 32 * 17 + 1
+    call PrintLine
+    ld b, 15
+    call .mark
+    call PatienceStart
+.wait
+    call WorldFrame
+    call PatienceTick
+    jr z, .stay
+    ldh a, [hNew]
+    bit PadA, a
+    jr nz, .take
+    bit PadB, a
+    jr nz, .stay
+    bit PadLeft, a
+    jr nz, .old
+    bit PadRight, a
+    jr z, .wait
+    ld a, [wCardNow]
+    ld b, 15
+    jr .hear
+.old
+    ld a, [wGame]
+    ld b, 16
+.hear
+    push af
+    call .mark
+    pop af
+    call PhraseSolo
+    jr .wait
+.take
+    ld a, SFX_TURN
+    call SoundEffect
+    xor a
+    ret
+.stay
+    ld a, SFX_TURN
+    call SoundEffect
+    ld a, 1
+    ret
+; A = tune. Writes its name at HL.
+.name
+    push hl
+    ld hl, TuneNames
+    call WordAt
+    ld d, h
+    ld e, l
+    pop hl
+    jp PrintLine
+; B = row of the one that sounds, 15 or 16.
+.mark
+    push bc
+    ld hl, MapBack + 32 * 15
+    ld a, TILE_SPACE
+    call PokeVideo
+    ld hl, MapBack + 32 * 16
+    ld a, TILE_SPACE
+    call PokeVideo
+    pop bc
+    ld hl, MapBack + 32 * 15
+    ld a, b
+    cp 15
+    jr z, .here
+    ld hl, MapBack + 32 * 16
+.here
+    ld a, TILE_CURSOR
+    jp PokeVideo
+TextTake: db "A Take ", 0
+TextStay: db "B Keep ", 0
+TextBoth: db "Hear < old  new >", 0
+
+; At the end of the jetty: what sitting down there means.
+JettySign:
+    ld hl, TextJetty
+    jp CaptionSoon
+TextJetty: db "The last seat. Sit", 10, "to end the walk.", 0
+
+; Somebody who has said everything nods, and shows no button for it.
+PromptsSettle:
+    xor a
+    ld [wSpent], a
+    ld a, [wActorCount]
+    and a
+    ret z
+    ld b, a
+    ld c, 1
+    ld hl, wActors + 6
+.actor
+    push bc
+    push hl
+    ld a, [hli]
+    ld d, [hl]
+    ld e, a              ; DE = script
+    ld hl, .talkers
+    ld b, 6
+.look
+    ld a, [hli]
+    cp e
+    ld a, [hli]
+    jr nz, .other
+    cp d
+    jr nz, .other
+    ld a, [hl]
+    call FlagTest
+    jr z, .next
+    pop hl
+    pop bc
+    ld a, [wSpent]
+    or c
+    ld [wSpent], a
+    push bc
+    push hl
+    jr .next
+.other
+    inc hl
+    dec b
+    jr nz, .look
+.next
+    pop hl
+    ld de, ACTOR_SIZE
+    add hl, de
+    pop bc
+    sla c
+    dec b
+    jr nz, .actor
+    ret
+MACRO talker
+    dw \1
+    db \2
+ENDM
+.talkers
+    talker ScriptPell, FL_PELL_HUM
+    talker ScriptMoss, FL_MOSS_HUM
+    talker ScriptMole, FL_MOLE_HUM
+    talker ScriptBram, FL_BRAM_HUM
+    talker ScriptOwl, FL_OWL_HUM
+    talker ScriptNanDoor, FL_NAN_HUM

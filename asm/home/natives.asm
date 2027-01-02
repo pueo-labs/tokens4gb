@@ -13,6 +13,34 @@ wRopePiece: db
 
 ; The swing is part of the orchard whenever it is in sight.
 SECTION "Swing", ROM0
+; The string of a kite that is up, from its post to the knot, in four pieces.
+DEF KITE_X EQU 310
+DEF KITE_LIFT EQU 66
+DrawString:
+    ld a, FL_KITE_UP
+    call FlagTest
+    ret z
+    ld hl, KITE_X - 1
+    call ToScreen
+    ret c
+    ld a, [wActors + 2 * ACTOR_SIZE + 9] ; the kite is the third in its list
+    add 15
+    ld b, a
+    ld e, $20
+    ld d, SPR_STRING
+    call PutThin
+    call .lower
+    call .lower
+.lower
+    ld a, b
+    add 16
+    ld b, a
+    ld a, c
+    sub 8
+    ret c
+    ld c, a
+    jp PutThin
+
 DEF SWING_X EQU 752
 DrawSwing:
     ; reach = sine * level / 16
@@ -448,6 +476,8 @@ FrogChoir:
     ldh a, [hNew]
     bit PadB, a
     jr nz, .leave
+    bit PadA, a
+    jp nz, .round        ; the same phrase once more, as often as you like
     ld b, 0
     bit PadLeft, a
     jr nz, .heard
@@ -492,9 +522,13 @@ FrogChoir:
     call SoundEffect
     ld c, 20
     call WaitFrames
-.leave
     call ClearEffects
     jp Missed
+.leave                   ; to stop is not to be wrong
+    call ClearEffects
+    ld a, 2
+    ld [wResult], a
+    ret
 GameNote:
     ld a, [wGameAt]
     ld e, a
@@ -1203,6 +1237,9 @@ HushMill:
 Finale:
     ld a, 1
     ld [wFrozen], a
+    ld a, [wPose]
+    cp POSE_SIT          ; as a rule the walker sat down to hear it
+    jr z, .sit
 .step                    ; to the end of the jetty
     ld a, [wX]
     cp LOW(728)
@@ -1481,8 +1518,9 @@ Lantern:
     ld [hl], F_MIRROR
     jp SpawnEffect
 
-; How many places gave a tune. Returns A.
+; A = how many. BC and DE are as they were.
 TunesKept:
+    push bc
     ld hl, wKept
     ld bc, 6 << 8
 .each
@@ -1494,6 +1532,47 @@ TunesKept:
     dec b
     jr nz, .each
     ld a, c
+    pop bc
+    ret
+
+; Zero set when tonight's song is already in the book, on any of its pages.
+; An empty one does not count.
+BookSong:
+    call TunesKept
+    and a
+    jr z, .no
+    ld a, [wSongCount]
+    and a
+    jr z, .no
+    ld c, a
+    ld de, wSongs
+.page
+    ld hl, wKept
+    ld b, 6
+    push de
+.each
+    ld a, [de]
+    inc de
+    cp [hl]
+    jr nz, .other
+    inc hl
+    dec b
+    jr nz, .each
+    pop de
+    xor a
+    ret
+.other
+    pop de
+    ld a, e
+    add 6
+    ld e, a
+    jr nc, .near
+    inc d
+.near
+    dec c
+    jr nz, .page
+.no
+    or 1
     ret
 
 ; Zero set when tonight's song matches the last one and is not empty.
@@ -1527,8 +1606,14 @@ FinaleWords:
     call SameSong
     ld hl, NanSame
     jr z, .say
+    call StepsSung
+    ld b, a
     call TunesKept
     ld hl, NanSilent
+    or b
+    jr z, .say
+    call TunesKept
+    ld hl, NanOnly       ; no tune, but the steps were sung
     and a
     jr z, .say
     ld hl, NanWhole
@@ -1552,7 +1637,19 @@ FinaleWords:
     jr z, .alone
     ld a, [wWickHome]
     and a
+    jr nz, .alone
+    ld a, [wNight]
+    cp 2
+    jr c, .both
+    ld hl, NanSaucer
     jr z, .both
+    cp 4
+    jr z, .both
+    cp 5
+    ld hl, NanSoup
+    jr z, .both
+    ld hl, NanBoth
+    jr .both
 .alone
     ld hl, NanAlone
 .both
@@ -1568,9 +1665,12 @@ FinaleWords:
     ld a, [wSaveState]
     cp 2
     jr nz, .end
+    call Tomorrow
+    call StepsSung
+    ld b, a
     call TunesKept
     ld hl, ScriptEndQuiet
-    and a
+    or b
     jr z, .end
     ld hl, ScriptEnd
 .end
@@ -1582,6 +1682,58 @@ FinaleWords:
     ld a, $ff
     ld [wOver], a
     ret
+
+; What to come back for. The long memory already counts tonight.
+Tomorrow:
+    ld a, CARD_SWAN
+    call .held
+    jr nz, .post
+    ld a, [wWalks]
+    cp WALK_SWAN
+    jr c, .post
+    ld a, [wTales + TALE_PELL]
+    cp 3
+    ld hl, NanSwan
+    jr nc, .say
+.post
+    ld a, CARD_POST
+    call .held
+    jr nz, .snail
+    ld a, [wWalks]
+    cp WALK_POST
+    ld hl, NanPost
+    jr nc, .say
+.snail
+    ld a, [wWalks]
+    cp WALK_MOSS
+    ld hl, NanBoat
+    jr z, .say
+    ld a, CARD_BACK
+    call .held
+    jr nz, .sky
+    ld a, [wWalks]
+    cp WALK_HOME - 1
+    ld hl, NanTrail
+    jr nc, .say
+.sky
+    ; the kind of evening that comes next, until each has been seen
+    ld a, [wWalks]
+    dec a
+    cp 5
+    ret nc
+    add a
+    ld e, a
+    ld d, 0
+    ld hl, NanSky
+    add hl, de
+    ld a, BANK(NanSky)
+    call ReadWord        ; HL = the words for it
+.say
+    jp SubScript
+; A = card. Zero clear when the album has it.
+.held
+    call AlbumAt
+    jp BitTest
 
 ; Returns A = eighths of the song that were sung high, of 96.
 DEF SUNG_ALL EQU 72      ; "all the way through" means three quarters
@@ -1604,7 +1756,7 @@ StepsSung:
 
 ; Keep only the keepsakes the album lacks, and put those in.
 NewAwards:
-    ld e, CARD_COUNT - 1
+    ld e, 23
 .each
     ld hl, wAwards
     ld a, e
@@ -1681,7 +1833,7 @@ Awards:
     ld b, 4
     call .give
 .stood
-    call SameSong
+    call BookSong
     ld b, 8
     call z, .give
     ld a, [wSeconds + 1]
@@ -1730,7 +1882,7 @@ GiveAwards:
 .next
     inc c
     ld a, c
-    cp CARD_COUNT
+    cp 24
     jr nz, .each
     ret
 
@@ -1788,14 +1940,15 @@ WalkRecord:
     ld hl, wFlags
     ld de, wEverFlags
     ld b, 5
-.ever
-    ld a, [de]
-    or [hl]
-    ld [de], a
-    inc de
-    inc hl
-    dec b
-    jr nz, .ever
+    call .ever
+    ld hl, wMore
+    ld de, wLastMore
+    ld b, MORE_SIZE
+    call .byte
+    ld hl, wMore
+    ld de, wEverMore
+    ld b, MORE_SIZE
+    call .ever
     ld a, [wMet]
     cp 3                 ; an old friend
     jr nc, .met
@@ -1848,6 +2001,15 @@ WalkRecord:
     cp 6
     jr nz, .habit
     ret
+.ever
+    ld a, [de]
+    or [hl]
+    ld [de], a
+    inc de
+    inc hl
+    dec b
+    jr nz, .ever
+    ret
 .six
     ld b, 6
 .byte
@@ -1889,7 +2051,7 @@ EndPage:
     push bc
     ld a, b
     dec a
-    ld hl, wAlbum
+    call AlbumAt
     call BitTest
     pop bc
     jr z, .not
@@ -1919,7 +2081,7 @@ EndText:
     db "\{\{\{ Home \{\{\{", 10
     db " ", 10
     db "Walks home", 10
-    db "Cards of 24", 10
+    db "Cards of 27", 10
     db "Good night.", 10
 
 MenuCount: db "Three", 10, "Four", 10, "Five", 10, "Six", 10

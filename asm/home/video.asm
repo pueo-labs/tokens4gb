@@ -233,6 +233,20 @@ SetBank:
     ld [RomBank], a
     ret
 
+; A = bank. Returns HL = the word at HL there. In fixed memory, because the
+; code that asks may itself be in a bank.
+ReadWord:
+    ld b, a
+    ldh a, [hBank]
+    push af
+    ld a, b
+    call SetBank
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    pop af
+    jp SetBank
+
 ; A bank, HL routine. Restores the caller's bank. Flags and A return intact.
 FarCall:
     ld b, a

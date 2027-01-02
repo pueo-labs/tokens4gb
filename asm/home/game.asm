@@ -20,6 +20,7 @@ wPageTonight: db
 wPageRow: db
 wPageMark: db            ; row with the quaver, 0 for none
 wPageSolo: db            ; row playing alone, 0 for the whole song
+wSpent: db               ; a bit for each neighbour with nothing more to say
 wNight: db               ; 0 on the first walk, then 1 to 5 in turn
 wText: ds 64
 wSkips: db
@@ -45,8 +46,14 @@ WalkClear:
     ld [hli], a
     dec b
     jr nz, .byte
+    ld hl, wMore
+    ld b, MORE_SIZE
+.more
+    ld [hli], a
+    dec b
+    jr nz, .more
     ld hl, wSaid
-    ld b, 8
+    ld b, SAID_SIZE
 .said
     ld [hli], a
     dec b
@@ -326,7 +333,10 @@ EnterPlace:
     call SaveStore
     pop af
     call SoundPlay
+    far_call PromptsSettle
     ; name the place
+    ld a, BANK(PlaceNames)
+    call SetBank
     ld a, [wScene]
     add a
     ld e, a
@@ -471,11 +481,27 @@ Waking:
     ret z
     ld [hl], a
     ldh [hNew], a
+    ; Whoever nodded off at the end of the jetty gets up again. The last song
+    ; begins only for somebody who sat down to hear it.
+    call AtJetty
+    jr c, .ashore
+    xor a
+    call SetPose
+.ashore
     ld a, [wDusk]
     and a
     ret z
     xor a
     jp Dusk
+
+; Carry clear at the far end of the last place, past the front door.
+AtJetty:
+    ld a, [wScene]
+    cp P_HOUSE
+    ret c
+    ld a, [wX + 1]
+    cp HIGH(600)
+    ret
 
 ; A = neighbour plus one. Returns HL = script, and points wSpeakX at it.
 ActorScript:
@@ -622,6 +648,8 @@ SecondTick:
     ld a, [wSeat]
     and a
     jr z, .ground
+    call AtJetty         ; the last seat is not one of the five
+    jr nc, .ground
     ld a, [wScene]
     add FL_SEATED
     call FlagSet
@@ -681,7 +709,17 @@ SecondTick:
     ld a, [hli]
     ld h, [hl]
     ld l, a
-    jp RunScript
+    ; Somebody who sits still may not be there at all. Only the last song waits.
+    push hl
+    call AtJetty
+    pop hl
+    jp nc, RunScript
+    ld a, 1
+    ld [wPatience], a
+    call RunScript
+    xor a
+    ld [wPatience], a
+    ret
 .next
     pop hl
     ld de, ACTOR_SIZE
@@ -709,8 +747,21 @@ GateTick:
     ld a, [wX + 1]
     sbc d
     ret c
+    ; The end of the jetty only says what it is for, when nobody is talking.
+    ld a, [wScene]
+    cp P_HOUSE
+    jr nz, .pass
+    ld a, [wCaption]
+    ld hl, wLater
+    or [hl]
+    ret nz
+.pass
     ld a, 1
     ld [wGateDone], a
+    jr nz, .script
+    far_call JettySign
+    ret
+.script
     call SpeakHere
     ld a, [wGateScript]
     ld l, a
@@ -920,12 +971,13 @@ HintWords:
 ; A card turned up on the walk. Show it, play it, offer its tune.
 CardFound:
     push af
-    ld hl, wAlbum
+    call AlbumAt
     call BitSet
     pop af
     push af
+    cp 24                ; the later ones are in no list of tonight's
     ld hl, wCards
-    call BitSet
+    call c, BitSet
     call LeaveWorld
     pop af
     call CardLoad
@@ -946,14 +998,18 @@ CardFound:
     add hl, de
     ld a, [hl]
     and a
+    jr nz, .swap
     ld de, AskKeep
-    jr z, .ask
-    ld de, AskSwap
-.ask
     call CardFoot
     call WaitChoice
+    dec a                ; kept too when nobody is there to answer
+    jr z, .shown
+    jr .keep
+.swap
+    far_call SwapAsk
     and a
     jr nz, .shown
+.keep
     call CardPlace
     ld hl, wKept
     add hl, de
@@ -967,7 +1023,9 @@ CardFound:
     call SaveStore
     ld a, [wCardNow]
     cp 18
-    jp nc, FadeOut       ; keepsakes come after the walk, with no world to go back to
+    jr c, ReturnWorld
+    cp 24
+    jp c, FadeOut        ; keepsakes come after the walk, with no world to go back to
     ; fall through
 
 ; Two full screens (postcards, the telescope) replace the world for a while.
@@ -1009,6 +1067,15 @@ WickReturn:
     ld [wWickX + 1], a
     ret
 
+; A = card. Returns HL and A = its bit in the album.
+AlbumAt:
+    ld hl, wAlbum
+    cp 24
+    ret c
+    sub 24
+    ld hl, wAlbumMore
+    ret
+
 ; Returns DE = place of the postcard on show, C = 1 to 3, which one.
 CardPlace:
     ld a, [wCardNow]
@@ -1033,7 +1100,6 @@ CardFoot:                ; DE = lines in fixed memory
     jp c, PrintLine
     ret
 AskKeep: db "A Keep this melody", 10, "B Let go, no tune", 10
-AskSwap: db "A Swap to this one", 10, "B Keep the old one", 10
 AskPocket: db "A Put it away", 10
 
 ; A = 0 to 255 as digits at HL.

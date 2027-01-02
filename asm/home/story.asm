@@ -39,6 +39,14 @@ DEF FL_NAN_HUM EQU 32
 DEF FL_SLEPT EQU 33      ; dozed off somewhere tonight
 DEF FL_SEATED EQU 34     ; and the five after it: three seconds in that seat
 DEF FL_AGAIN EQU 31      ; at least one walk finished before this one
+; From 40 on they are kept apart, at the end of the save.
+DEF FL_LATER EQU 40      ; told the frogs "another night"
+DEF FL_PROMISE EQU 41    ; promised Bram to look
+DEF FL_LET_LIE EQU 42    ; left the letter in the boat alone
+DEF FL_SWAN EQU 43       ; there is one after all
+DEF FL_TREE EQU 44       ; the bare tree has been explained
+DEF FL_LIGHT_TALE EQU 45 ; Wick has told tonight's part
+DEF FL_CARD_POST EQU 46  ; the slow post has been collected tonight
 
 DEF CARD_BELL EQU 0
 DEF CARD_STONES EQU 1
@@ -64,7 +72,16 @@ DEF CARD_SEATS EQU 20
 DEF CARD_SAME EQU 21
 DEF CARD_LATE EQU 22
 DEF CARD_WHOLE EQU 23
+DEF CARD_SWAN EQU 24
+DEF CARD_POST EQU 25
+DEF CARD_BACK EQU 26
 DEF NO_CARD EQU $ff
+; Things that wait for a later evening: walks finished before it.
+DEF WALK_SWAN EQU 4
+DEF WALK_POST EQU 9
+DEF WALK_MOSS EQU 14     ; the snail comes back, a place each walk
+DEF WALK_HOME EQU 19     ; and is home
+DEF JETTY_X EQU 728
 
 SECTION FRAGMENT "Story", ROMX
 
@@ -83,12 +100,13 @@ StoryPlaces: dw AtFerry, AtReeds, AtHalt, AtOrchard, AtHill, AtHouse
 AtFerry:
     db SONG_FERRY
     dw 66, 0, 0
-    db 5
+    db 6
     actor 152, 0, SPR_HERON, A_WIDE | A_TALL | A_WEST, 0, ScriptPell, NO_CARD
     actor 304, 0, NO_TILE, 0, 0, ScriptStones, CARD_STONES
     actor 440, 0, NO_TILE, 0, 0, ScriptBell, CARD_BELL
     actor 648, 8, NO_TILE, A_SEAT, 0, ScriptMoon, CARD_MOON
     actor 540, 0, SPR_MOSS, A_WIDE | A_TWO | A_MIRROR | A_SHOWN_BY, FL_MOSS, ScriptMoss, NO_CARD
+    actor 372, -14, SPR_SWAN, A_WIDE | A_TWO | A_MIRROR | A_SHOWN_BY, FL_SWAN, ScriptSwan, NO_CARD
 AtReeds:
     db SONG_REEDS
     dw 24, 930, ScriptCatchUp
@@ -101,11 +119,12 @@ AtReeds:
 AtHalt:
     db SONG_HALT
     dw 24, 470, ScriptTrain
-    db 6
+    db 7
     actor 256, 8, NO_TILE, A_SEAT, 0, ScriptBench, CARD_MITTEN
     actor 404, 0, NO_TILE, 0, 0, ScriptBoard, NO_CARD
     actor 660, 0, SPR_MOLE, A_WIDE | A_TWO | A_WEST, 0, ScriptMole, NO_CARD
-    actor 724, 0, SPR_LEVER, A_WIDE, 0, ScriptLever, CARD_LAMP
+    actor 724, 0, SPR_LEVER, A_WIDE, FL_LAMP, ScriptLever, CARD_LAMP
+    actor 724, 0, SPR_LEVER_ON, A_WIDE | A_SHOWN_BY, FL_LAMP, ScriptLever, CARD_LAMP
     actor 330, 0, SPR_HEDGEHOG, A_WIDE | A_TWO | A_SHOWN_BY, FL_LANE, ScriptBram, CARD_PAIR
     actor 510, 0, SPR_MOSS, A_WIDE | A_TWO | A_SHOWN_BY, FL_MOSS, ScriptMoss, NO_CARD
 AtOrchard:
@@ -123,7 +142,7 @@ AtHill:
     db 8
     actor 276, 0, NO_TILE, 0, 0, ScriptKite, NO_CARD
     actor 284, 2, SPR_KITE, A_WIDE, FL_KITE_OFF, 0, NO_CARD
-    actor 330, 66, SPR_KITE, A_WIDE | A_BOB | A_SHOWN_BY, FL_KITE_UP, 0, NO_CARD
+    actor KITE_X, KITE_LIFT, SPR_KITE, A_WIDE | A_BOB | A_SHOWN_BY, FL_KITE_UP, 0, NO_CARD
     actor 548, 0, NO_TILE, 0, 0, ScriptTelescope, CARD_STARS
     actor 613, 10, SPR_OWL, A_WIDE | A_TWO | A_WEST, 0, ScriptOwl, NO_CARD
     actor 804, 2, NO_TILE, A_SEAT, 0, ScriptBlanket, CARD_METEORS
@@ -131,8 +150,9 @@ AtHill:
     actor 430, 0, SPR_MOSS, A_WIDE | A_TWO | A_SHOWN_BY, FL_MOSS, ScriptMoss, NO_CARD
 AtHouse:
     db SONG_HOUSE
-    dw 24, 716, ScriptJettyEnd
-    db 7
+    dw 24, 668, JettySign ; a caption, not a script
+    db 8
+    actor JETTY_X, 1, NO_TILE, A_SEAT, 0, ScriptJettyEnd, NO_CARD
     actor 200, 8, NO_TILE, A_SEAT, 0, ScriptMinute, CARD_MINUTE
     actor 500, 0, NO_TILE, 0, FL_NAN_DOOR, ScriptDoor, CARD_DOOR
     actor 524, 0, SPR_NAN, A_WIDE | A_MIRROR | A_SHOWN_BY, FL_NAN_DOOR, ScriptNanDoor, NO_CARD
@@ -140,17 +160,6 @@ AtHouse:
     actor 460, 0, NO_TILE, 0, 0, ScriptWindow, NO_CARD
     actor 330, 0, SPR_MOSS, A_WIDE | A_TWO | A_MIRROR | A_SHOWN_BY, FL_MOSS, ScriptMoss, NO_CARD
     actor 612, -9, SPR_BOAT, A_WIDE | A_BOB | A_SHOWN_BY, FL_BOAT_IN, ScriptBoatIn, NO_CARD
-
-PlaceNames: dw .0, .1, .2, .3, .4, .5
-.0: db "The Ferry Bridge", 10, "Lamps coming on", 0
-.1: db "The Reeds", 10, "Mind the planks", 0
-.2: db "The Night Halt", 10, "Trains by request", 0
-.3: db "The Orchard", 10, "Please shut gate", 0
-.4: db "Windmill Hill", 10, "All of the sky", 0
-.5: db "The Lake House", 10, "Somebody is in", 0
-
-; Instead of the first name on the first walk: the first thing to know.
-FirstPlate: db "The Ferry Bridge", 10, "Right: walk home", 0
 
 ; ---- beginnings -----------------------------------------------------------------
 
@@ -164,10 +173,15 @@ ScriptLetter:
 ScriptAgain:
     flag_on FL_AGAIN
     who "A card from Nan", SFX_TALK_LOW
+    if_walks 6, .later
+.evening
     if_night 2, .warm
     if_night 3, .wind
     if_night 4, .snow
     if_night 5, .stars
+    if_ever CARD_SWAN, .tune
+    if_told TALE_PELL, 3, .swan
+.tune
     if_any wLastKept, 6, .hum
     say "I still have the", "quiet you brought", "me last time."
     goto .rain
@@ -191,11 +205,56 @@ ScriptAgain:
     done
 .snow
     say "Snow today. I put", "the big kettle on.", "And the small one."
+    if_ever CARD_SWAN, .sit
+    if_told TALE_PELL, 3, .swan
+.sit
     say "Sit somewhere on", "the way. Snow is", "best heard so."
     done
 .stars
     say "They say the stars", "will fall tonight.", "Mind your shell."
     say "I have saved you", "the window seat", "and some cake."
+    done
+; From the seventh evening on, what is new comes before the weather.
+.later
+    if_ever CARD_BACK, .second
+    if_walks WALK_HOME, .step
+    if_walks WALK_MOSS + 1, .second
+    if_walks WALK_MOSS, .boat
+    if_ever CARD_POST, .second
+    if_walks WALK_POST, .post
+.second
+    if_ever CARD_SWAN, .skies
+    if_told TALE_PELL, 3, .swan
+.skies
+    if_night 2, .warm2
+    if_night 3, .wind2
+    if_night 4, .snow2
+    if_night 5, .stars2
+    say "Rain again. I have", "put the bucket", "under the music."
+    done
+.warm2
+    say "It is so warm that", "the butter went", "out for a walk."
+    done
+.wind2
+    say "Found the sock. It", "was on the weather", "cock. Keep going."
+    done
+.snow2
+    say "Snow. Both kettles", "are on. The cat is", "on the kettles."
+    done
+.stars2
+    say "Stars tonight. I", "have the window", "seat warm already."
+    done
+.post
+    say "Something came for", "you. I sent it to", "Quill by mistake."
+    done
+.boat
+    say "Somebody waved", "from the boat. It", "took a while."
+    done
+.step
+    say "Somebody lives", "under my step now.", "Slowly."
+    done
+.swan
+    say "Pell writes: NO", "SWAN HERE. Twice.", "Do go and look."
     done
 ScriptReplace:
     say "You are part way", "home already.", "Start a new walk?"
@@ -220,74 +279,39 @@ ScriptNoSongs:
 
 ; ---- the ferry bridge -------------------------------------------------------------
 
-ScriptPell:
-    who "Pell", SFX_TALK_LOW
-    if_set FL_PELL, .more
-    flag_on FL_PELL
-    if_set FL_AGAIN, .again
-    say "Last boat's in.", "Walking home? Hold", "B if you must run."
-    say "If something lets", "you, press A. Down", "sits you down."
-    say "Your steps sing.", "Hold Up to lift", "them. Off you go."
-    done
-.again
-    if_night 2, .warm
-    if_night 3, .wind
-    if_night 4, .snow
-    if_night 5, .stars
-    say "Rain on the water.", "Only the lake", "going visiting."
-    goto .last_time
-.warm
-    say "Warm one. Look at", "them all, out over", "the planks."
-    goto .last_time
-.wind
-    say "Leaves everywhere.", "I swept. I have", "stopped sweeping."
-    goto .last_time
-.snow
-    say "Snow! I scraped", "the boat. It was", "still cold."
-    goto .last_time
-.stars
-    say "Look up now and", "then tonight. One", "fell in my tea."
-.last_time
-    if_last P_FERRY, 1, .rang
-    if_last P_FERRY, 2, .threw
-    if_last P_FERRY, 3, .sat
-    if_had CARD_BELL, .rang
-    if_had CARD_STONES, .threw
-    if_had CARD_MOON, .sat
-    if_least wLastHurried + P_FERRY, 3, .fast
-    say "You came back. The", "hummers mostly do."
-    done
-.fast
-    say "You went by rather", "fast last time. My", "bell missed you."
-    done
-.rang
-    say "My bell ringer!", "They still talk of", "it over there."
-    done
-.threw
-    say "I counted your", "skips last time.", "I won't say."
-    done
-.sat
-    say "You sat with the", "moon last time. It", "asked after you."
-    done
-.more
-    if_set FL_PELL_HUM, ScriptNod
-    if_set FL_PELL_TWICE, .last
-    flag_on FL_PELL_TWICE
-    say "A bell, a bucket", "of stones, a bench", "at the end."
-    say "That's the whole", "tour. Mind the", "swans."
-    done
-.last
-    flag_on FL_PELL_HUM
-    say "There aren't any", "swans. I like to", "mention them."
-    done
+ScriptPell: elsewhere PellTalk
 
-; Everything has been said. A nod, and the evening goes on.
-ScriptNod:
+; Everything has been said. A nod, and the evening goes on. No paper comes up
+; for it: a sheet with a name and no words looks like a fault.
+MACRO nod
     mood 1
-    close_paper
     sound SFX_LIGHT
     fx SPR_NOTE, 0, 70, 0, -7, 0, 24, 0
     pause 44
+    done
+ENDM
+ScriptNod: nod
+
+; Only when Pell has gone on about it for long enough.
+ScriptSwan:
+    ripple 1
+    if_ever CARD_SWAN, .known
+    say "A swan. It looks", "at you as though", "you were late."
+    close_paper
+    pause 40
+    ripple 2
+    card CARD_SWAN
+    done
+.known
+    if_night 1, .rain
+    if_night 4, .snow
+    say "It has decided you", "are furniture."
+    done
+.rain
+    say "It is raining. The", "swan has noticed,", "and blames you."
+    done
+.snow
+    say "White on white. It", "thinks you cannot", "see it. You nod."
     done
 
 ScriptBell:
@@ -394,12 +418,16 @@ ScriptFrogs:
     who "Ollo", SFX_FROG
     if_set FL_FROGS, .again
     flag_on FL_FROGS
+    if_then FL_LATER, .promised
     if_ever CARD_FROGS, .known
     if_before FL_FROGS, .still
     say "Shh. We are one", "voice short, and", "the moon is up."
     say "Left is low. Up is", "middle. Right is", "high. Watch us."
     say "We sing, then you", "sing it back. Yes?"
     goto .sing
+.promised
+    say "You said another", "night. This is", "another night."
+    goto .how
 .still
     say "You again! Still", "one voice short.", "Still yours."
     goto .how
@@ -422,6 +450,7 @@ ScriptFrogs:
 .sing
     mood 1
     native FrogChoir
+    if_late .left
     if_fail .wrong
     who "Ollo", SFX_FROG
     if_card CARD_FROGS, .encore
@@ -440,9 +469,16 @@ ScriptFrogs:
     mood 0
     who "Ollo", SFX_FROG
     say "Hm. Brave, though."
-    ask "Once more", "Another night", .over
+    ask "Once more", "Another night", .later
     goto .sing
-.over
+.later
+    flag_on FL_LATER
+    done
+; Walking off is no mistake.
+.left
+    mood 0
+    who "Ollo", SFX_FROG
+    say "We'll be here. It", "is our log."
     done
 
 ScriptBoat:
@@ -450,6 +486,7 @@ ScriptBoat:
     say "An old boat. On", "the seat a page of", "somebody's letter."
     ask "Fold it", "Leave it", .over
     flag_on FL_BOAT
+    flag_off FL_LET_LIE
     say "You fold it twice,", "and twice again."
     close_paper
     sound SFX_TURN
@@ -463,6 +500,7 @@ ScriptBoat:
     say "Only the boat now,", "going nowhere very", "peacefully."
     done
 .over
+    flag_on FL_LET_LIE
     say "You leave it. Some", "letters are only", "resting."
     done
 
@@ -480,9 +518,11 @@ ScriptSign:
 
 ; A snail going the other way. Each walk finds it one place further along.
 ScriptMoss:
+    if_set FL_MOSS_HUM, ScriptNod
     who "Moss", SFX_TALK_LOW
     if_set FL_MOSS_MET, .more
     flag_on FL_MOSS_MET
+    if_walks WALK_MOSS, .back
     if_walks 6, .ferry
     if_before FL_MOSS_MET, .friend
     say "I am going to the", "ferry. I left this", "morning. Or May."
@@ -511,10 +551,42 @@ ScriptMoss:
     say "Made it! You took", "six walks. I took", "one."
     say "The boat goes at", "first light. I may", "run for it."
     done
+; Six walks out, a winter across the water, and six walks back.
+.back
+    if_walks WALK_HOME, .home
+    if_walks WALK_MOSS + 4, .hill
+    if_walks WALK_MOSS + 3, .apple
+    if_walks WALK_MOSS + 2, .train
+    if_walks WALK_MOSS + 1, .weather
+    say "Off the boat. The", "other side is nice", "and also damp."
+    done
+.weather
+    say "I brought you some", "weather. It fell", "off at the bridge."
+    done
+.train
+    say "The train offered.", "I said I was in no", "hurry. It left."
+    done
+.apple
+    say "That apple is", "still here. So is", "my trail. Good."
+    done
+.hill
+    say "Up is slower. So I", "have brought more", "time."
+    done
+.home
+    if_ever CARD_BACK, .settled
+    say "Home. I only went", "to see if I would", "come back."
+    card CARD_BACK
+    done
+.settled
+    say "I live under the", "step. Third leaf.", "Do knock."
+    done
 .more
-    if_set FL_MOSS_HUM, ScriptNod
     flag_on FL_MOSS_HUM
+    if_walks WALK_HOME, .staying
     say "Don't let me keep", "you. I am passing", "a leaf."
+    done
+.staying
+    say "I'm not going", "anywhere. It is", "taking all day."
     done
 
 ScriptBoatIn:
@@ -540,6 +612,9 @@ ScriptBench:
     say "Something soft. A", "mitten. A left", "one."
     goto .take
 .again
+    if_told TALE_BRAM, 5, .left_there
+    if_told TALE_BRAM, 2, .name
+.evening
     if_night 3, .back
     if_night 5, .back
     if_night 1, .soft
@@ -550,8 +625,22 @@ ScriptBench:
     goto .take
 .soft
     say "Something soft.", "You don't need to", "look this time."
+    goto .take
+.name
+    if_night 1, .evening
+    if_night 5, .evening
+    say "The red mitten. It", "has BRAM sewn in.", "It looks proud."
+    goto .take
+.left_there
+    if_night 2, .usual
+    if_night 4, .usual
+    say "The mitten, right", "where it was put.", "You sit anyway."
+    goto .take
+.usual
+    say "Small, red, and", "not lost at all.", "You take it home."
 .take
     flag_on FL_MITTEN
+    flag_off FL_BRAM_HUM ; there is more to say to the owner now
     card CARD_MITTEN
 .over
     done
@@ -585,51 +674,12 @@ ScriptWave:
     say "You wave at every", "window. In the end", "one, a hand."
     close_paper
     pause 40
+    flag_off FL_MOLE_HUM
     card CARD_TRAIN
 .over
     done
 
-ScriptMole:
-    who "Tamsin", SFX_TALK_MID
-    if_set FL_MOLE, .more
-    flag_on FL_MOLE
-    if_before FL_MOLE, .again
-    if_set FL_LAMP, .you
-    say "Evening. I keep", "the signals. I", "can't see, mind."
-    say "I go by the bell.", "One, two, and pull", "on the third."
-    say "Want a go? There's", "the lever. Wait", "for the third one."
-    done
-.you
-    say "Evening. So that", "was you, then!", "Clean as a bell."
-    say "I keep the signals", "by ear. You pulled", "it on the third."
-    done
-.again
-    if_set FL_LAMP, .did
-    if_last P_HALT, 2, .knows
-    if_had CARD_LAMP, .knows
-    say "You came back. The", "trains never do.", "Same ones, I mean."
-    done
-.did
-    say "I knew that pull.", "Nobody else waits", "for the third."
-    done
-.knows
-    say "My relief is here!", "Lever's where you", "left it."
-    done
-.more
-    if_set FL_MOLE_HUM, ScriptNod
-    if_card CARD_TRAIN, .waved
-    if_set FL_MOLE_TWICE, .last
-    flag_on FL_MOLE_TWICE
-    say "When one goes by,", "wave. Press A.", "They like that."
-    done
-.waved
-    flag_on FL_MOLE_HUM
-    say "The driver blew", "for you? All I get", "is the draught."
-    done
-.last
-    flag_on FL_MOLE_HUM
-    say "I had a cousin who", "was a tunnel", "inspector. Proud."
-    done
+ScriptMole: elsewhere MoleTalk
 
 ; Pull it well and something comes of it, tonight and every time after.
 ScriptLever:
@@ -650,7 +700,11 @@ ScriptLever:
 .again
     say "It says clear. You", "pull it again, for", "the sound."
     close_paper
+    flag_off FL_LAMP     ; up, and down once more
+    sound SFX_CREAK
+    pause 24
     sound SFX_LEVER
+    flag_on FL_LAMP
     pause 30
 .train
     sound SFX_WHISTLE
@@ -659,6 +713,9 @@ ScriptLever:
     sound SFX_TRAIN
     done
 .early
+    flag_on FL_LAMP      ; it gives a little, and springs back
+    pause 8
+    flag_off FL_LAMP
     who "Tamsin", SFX_TALK_MID
     say "On the third!", "Everyone is early", "at first."
     ask "Again", "Leave it", .over
@@ -681,14 +738,18 @@ ScriptApples:
     card CARD_APPLES
     done
 .bare
-    sound SFX_RUSTLE
-    fx SPR_LEAF, -6, 66, -4, 3, 0, 70, 0
-    pause 40
-    say "One leaf. The tree", "would like a rest."
+    native ShakeBare
+    if_set FL_TREE, .shaken
+    flag_on FL_TREE
+    say "Only leaves now.", "The tree would", "like a rest."
+.shaken
     done
 
 ScriptLetterBox:
     if_set FL_LETTER, .empty
+    if_ever CARD_POST, .note
+    if_walks WALK_POST, .post
+.note
     flag_on FL_LETTER
     sound SFX_CREAK
     if_set FL_AGAIN, .again
@@ -713,67 +774,23 @@ ScriptLetterBox:
 .stars
     say "A note: DON'T WAIT", "UP. I SHALL BE", "COUNTING. Q."
     done
+; The slow post.
+.post
+    flag_on FL_LETTER
+    flag_on FL_CARD_POST
+    sound SFX_CREAK
+    say "Under Quill's note", "is a card for you.", "It has a trail."
+    card CARD_POST
+    done
 .empty
+    if_set FL_CARD_POST, .trail
     say "You put the note", "back just as it", "was."
     done
+.trail
+    say "Only the trail", "now. It goes on", "down the post."
+    done
 
-ScriptBram:
-    who "Bram", SFX_TALK_HIGH
-    if_set FL_RETURNED, .friends
-    if_set FL_MITTEN, .found
-    if_set FL_BRAM, .waiting
-    flag_on FL_BRAM
-    if_then FL_RETURNED, .once
-    if_before FL_RETURNED, .again
-    if_before FL_BRAM, .still
-    say "Have you seen a", "mitten? Like this", "one. But left."
-    if_least wScene, P_ORCHARD, .far
-    say "I had it here. I", "had it on the", "bench."
-    done
-.far
-    say "I had it at the", "station. I had it", "on the bench."
-    done
-.again
-    say "I lost a mitten", "again. Gran says", "it's on purpose."
-    done
-.once
-    say "Don't laugh. It's", "gone again. The", "bench, I think."
-    done
-.still
-    say "Still looking. It", "is small and red", "and left. Like me."
-    done
-.waiting
-    if_set FL_BRAM_HUM, ScriptNod
-    if_set FL_BRAM_TWICE, .cold
-    flag_on FL_BRAM_TWICE
-    if_least wScene, P_ORCHARD, .swing
-    say "I looked all round", "it. I didn't look", "on it."
-    done
-.swing
-    say "There's a swing.", "Go on. Press A", "at the bottom."
-    done
-.cold
-    flag_on FL_BRAM_HUM
-    say "It's fine. I have", "one warm hand and", "one pocket."
-    done
-.found
-    say "That's it! That's", "the one! It's", "still warm!"
-    flag_off FL_MITTEN
-    flag_off FL_BRAM_HUM
-    flag_on FL_RETURNED
-    mood 1
-    sound SFX_CARD
-    fx SPR_NOTE, -12, 80, -5, -6, 0, 30, 0
-    fx SPR_NOTE, 10, 78, 5, -6, 0, 30, 0
-    pause 50
-    say "I kept this one on", "so it would know", "what to match."
-    card CARD_PAIR
-    done
-.friends
-    if_set FL_BRAM_HUM, ScriptNod
-    flag_on FL_BRAM_HUM
-    say "Look. Two."
-    done
+ScriptBram: elsewhere BramTalk
 
 ScriptSwing:
     if_card CARD_SWING, .ride
@@ -803,7 +820,7 @@ ScriptKite:
     flag_on FL_KITE_OFF
     close_paper
     sound SFX_RUSTLE
-    fx SPR_KITE, 8, 82, 7, -10, 0, 55, F_WIDE
+    fx SPR_KITE, 8, 82, 4, -10, 0, 55, F_WIDE
     pause 110
     flag_on FL_KITE_UP
     say "It climbs to the", "end of its string,", "and looks about."
@@ -818,52 +835,13 @@ ScriptKite:
 .over
     done
 
-ScriptOwl:
-    who "Quill", SFX_TALK_MID
-    if_set FL_OWL, .more
-    flag_on FL_OWL
-    if_last P_HILL, 1, .found
-    if_had CARD_STARS, .found
-    if_before FL_OWL, .again
-    say "Careful of the", "charts. Well, no,", "they're wrong."
-    say "I lose a figure", "every night. Look,", "and A asks me."
-    done
-.again
-    if_night 3, .you
-    if_night 5, .you
-    say "Ah, a second pair", "of eyes. I've lost", "a figure again."
-    done
-.you
-    say "You again, good. I", "have looked at it", "too long myself."
-    done
-.found
-    if_night 3, .warm
-    if_night 5, .warm
-    say "My best assistant!", "Mine is the only", "sky that wanders."
-    done
-.warm
-    say "There you are. I", "kept the telescope", "warm for you."
-    done
-.more
-    if_set FL_OWL_HUM, ScriptNod
-    if_card CARD_STARS, .thanks
-    if_set FL_OWL_TWICE, .last
-    flag_on FL_OWL_TWICE
-    say "There's a blanket", "further on, if you", "like them falling."
-    done
-.thanks
-    flag_on FL_OWL_HUM
-    say "So THAT is where", "it goes. I'll draw", "a little arrow."
-    done
-.last
-    flag_on FL_OWL_HUM
-    say "The miller stops", "at nine. You can", "hear it stop."
-    done
+ScriptOwl: elsewhere OwlTalk
 
 ScriptTelescope:
     native StarSearch
     if_fail .later
     if_card CARD_STARS, .over
+    flag_off FL_OWL_HUM  ; Quill will want to hear
     card CARD_STARS
 .over
     done
@@ -925,6 +903,7 @@ ScriptDoor:
     sound SFX_CREAK
     pause 30
     who "Nan", SFX_TALK_LOW
+    if_walks 6, .second
     if_night 1, .rain
     if_night 2, .warm
     if_night 3, .wind
@@ -933,7 +912,7 @@ ScriptDoor:
     say "I heard you on the", "path. Nobody else", "walks like that."
     goto .in
 .rain
-    if_any wSat, 6, .puddle
+    if_any wSat, P_HILL, .puddle ; it is dry from the hill on
     say "You are wet right", "through. Good. The", "kettle is on."
     goto .in
 .puddle
@@ -950,17 +929,54 @@ ScriptDoor:
     goto .in
 .stars
     say "Did you wish? No,", "don't say. Tell", "the kettle."
+    goto .in
+.second
+    if_night 1, .rain2
+    if_night 2, .warm2
+    if_night 3, .wind2
+    if_night 4, .snow2
+    say "I counted nine and", "left the rest for", "you. Hello."
+    goto .in
+.rain2
+    say "Wet again. I have", "put a towel where", "you drip."
+    goto .in
+.warm2
+    say "Too warm to knit.", "I have been ready", "since noon."
+    goto .in
+.wind2
+    say "I swept twice. The", "leaves think it is", "a game."
+    goto .in
+.snow2
+    say "Snow on your", "shell. Leave it.", "It suits you."
 .in
     if_card CARD_DOOR, .kept
     card CARD_DOOR
 .kept
     who "Nan", SFX_TALK_LOW
     if_walks 1, .usual
-    say "Now then. Did you", "bring me one? Come", "to the water."
+    say "Now then. Did you", "bring me one? Come", "and sit out there."
     done
+; What reached her before the walker did. Each evening asks in another order.
 .usual
-    if_night 2, .moth
+    if_night 2, .mill
+    if_night 3, .kite
+    if_night 4, .mitten
+    if_night 5, .rest
+.train
+    if_set FL_LAMP, .blew
+.mill
+    if_set FL_STILL, .hushed
+.kite
+    if_set FL_KITE, .flying
+.mitten
+    if_set FL_RETURNED, .waved
+.rest
+    if_set FL_SLEPT, .slept
+    if_set FL_BOAT, .boat
+    if_set FL_LAMP, .blew
+    if_set FL_STILL, .hushed
     if_night 4, .chair
+    if_night 2, .moth
     say "I have kept our", "places at the end.", "Bring the song."
     done
 .moth
@@ -969,11 +985,31 @@ ScriptDoor:
 .chair
     say "I have blanket and", "cup. You bring the", "song. Come on."
     done
+.blew
+    say "A train blew, and", "I thought: that's", "a good third bell."
+    goto .water
+.hushed
+    say "The mill stopped.", "I thought: there", "you are, then."
+    goto .water
+.flying
+    say "I can see a kite", "from the sink. Now", "I wash up slowly."
+    goto .water
+.waved
+    say "Word is, somebody", "has two mittens.", "Word is, you."
+    goto .water
+.slept
+    say "You look rested.", "Nodded off on the", "way? Very good."
+    goto .water
+.boat
+    say "A paper boat came", "in first. I gave", "it a biscuit."
+.water
+    say "Come and sit out", "at the end."
+    done
 ScriptNanDoor:
     if_set FL_NAN_HUM, ScriptNod
     flag_on FL_NAN_HUM
     who "Nan", SFX_TALK_LOW
-    say "Go on to the end.", "Songs carry best", "on the jetty."
+    say "Go on to the end,", "and sit. Songs", "carry best there."
     done
 
 ScriptJettyEnd:
@@ -995,7 +1031,8 @@ ScriptJettyEnd:
     pause 30
     who "Nan", SFX_TALK_LOW
 .play
-    say "Sit. Let's hear", "it, then. All of", "it, ferry first."
+    say "There. Let's hear", "it, then. All of", "it, ferry first."
+    say "Press START if you", "would like the tea", "before the end."
     native Finale
     native FinaleWords
     done
@@ -1008,13 +1045,17 @@ NanWhole:
     say "Six places and not", "one gap. I counted", "on my fingers."
     done
 NanSame:
-    say "The same as last", "time, note for", "note. Good."
+    say "The same tunes as", "last time. Good.", "They fit you."
     done
 NanGaps:
     say "I like the quiet", "parts. That's you", "looking at things."
     done
 NanSilent:
     say "Not one note. What", "a long, lovely", "quiet. Thank you."
+    done
+; No tunes, but the steps sang.
+NanOnly:
+    say "No tunes at all.", "Only you, walking.", "I liked that."
     done
 NanFeet:
     say "And your own feet,", "high and clear all", "the way through."
@@ -1025,8 +1066,43 @@ NanFeetSome:
 NanBoth:
     say "And you brought a", "light with you.", "Come in, both."
     done
+NanSaucer:
+    say "Wick too? Good. I", "put out the small", "saucer."
+    done
+NanSoup:
+    say "In, both of you.", "The soup has been", "very patient."
+    done
 NanAlone:
     say "Kettle's on. Come", "in and tell me the", "rest."
+    done
+; What the next evening will be like. She is never wrong about it.
+NanSky: dw .0, .1, .2, .3, .4
+.0:
+    say "It smells of rain", "for next time.", "Come anyway."
+    done
+.1:
+    say "Next time will be", "warm. The small", "lights come out."
+    done
+.2:
+    say "The wind is going", "round. Next time,", "hold on to things."
+    done
+.3:
+    say "I can smell snow.", "Next time, bring", "the thick shell."
+    done
+.4:
+    say "The stars are", "loose. Next time", "one or two drop."
+    done
+NanSwan:
+    say "Pell sends word:", "NO SWANS AT ALL.", "I'd go and look."
+    done
+NanPost:
+    say "The post is slow.", "Something of yours", "is at Quill's."
+    done
+NanBoat:
+    say "The far boat is in", "next time. There", "is a snail on it."
+    done
+NanTrail:
+    say "There's a trail on", "the path. It is", "nearly here."
     done
 ScriptEnd:
     say "Your song is in", "the book. Good", "night."
@@ -1037,6 +1113,514 @@ ScriptEndQuiet:
 ; The cartridge did not keep it, so she does not say that the book did.
 ScriptHeld:
     say "I will remember it", "for you. Good", "night."
+    done
+
+; ---- the four who talk most ------------------------------------------------
+
+; Their words fill a bank of their own. Each has a first part for the first
+; evening and a story that moves a step on every walk.
+SECTION "People", ROMX
+PeopleNod: nod
+
+PellTalk:
+    if_set FL_PELL_HUM, PeopleNod
+    who "Pell", SFX_TALK_LOW
+    if_set FL_PELL, .more
+    flag_on FL_PELL
+    if_set FL_AGAIN, .again
+    say "Last boat's in.", "Walking home? Hold", "B if you must run."
+    say "If something lets", "you, press A. Down", "sits you down."
+    say "Your steps sing.", "Hold Up to lift", "them."
+    say "START: your song", "so far, or a rest.", "Off you go."
+    done
+; Another evening: a word about the last one, then how things stand with the
+; swans.
+.again
+    if_last P_FERRY, 1, .rang
+    if_last P_FERRY, 2, .threw
+    if_last P_FERRY, 3, .sat
+    if_had CARD_BELL, .rang
+    if_had CARD_STONES, .threw
+    if_had CARD_MOON, .sat
+    if_least wLastHurried + P_FERRY, 3, .fast
+    say "You came back. The", "hummers mostly do."
+    goto .swans
+.fast
+    say "You went by rather", "fast last time. My", "bell missed you."
+    goto .swans
+.rang
+    if_had CARD_STONES, .rang2
+.rang1
+    if_night 2, .ringer
+    if_night 4, .ringer
+    say "My bell ringer!", "They still talk of", "it over there."
+    goto .swans
+.ringer
+    say "You rang last", "time. I have had", "to polish it."
+    goto .swans
+.rang2
+    if_had CARD_MOON, .all
+    goto .rang1
+.all
+    if_night 1, .rang1
+    if_night 3, .rang1
+    if_night 4, .rang1
+    say "Bell, bucket and", "bench, last time.", "Full marks."
+    goto .swans
+.threw
+    say "I counted your", "skips last time.", "I won't say."
+    goto .swans
+.sat
+    say "You sat with the", "moon last time. It", "asked after you."
+.swans
+    if_told TALE_PELL, 6, .geese
+    if_told TALE_PELL, 5, .friend
+    if_told TALE_PELL, 4, .named
+    if_told TALE_PELL, 3, .hush
+    if_told TALE_PELL, 2, .bread
+    if_told TALE_PELL, 1, .feather
+    say "No swans here. I", "did see one. It", "was a bag."
+    tell TALE_PELL
+    done
+.feather
+    say "Found a feather.", "White. Long. Must", "be a big pigeon."
+    tell TALE_PELL
+    done
+.bread
+    say "Somebody ate the", "bread I put out.", "For the pigeons."
+    tell TALE_PELL
+    done
+.hush
+    if_set FL_SWAN, .there
+    done
+.there
+    say "Don't look. Past", "the stones. It may", "hear us."
+    tell TALE_PELL
+    done
+.named
+    say "I call it Swan. I", "considered other", "names. Briefly."
+    tell TALE_PELL
+    done
+.friend
+    say "It seems happy. I", "have started to", "mention geese."
+    tell TALE_PELL
+    done
+.geese
+    say "No geese yet. I", "keep mentioning", "them."
+    done
+.more
+    if_set FL_PELL_TWICE, .last
+    flag_on FL_PELL_TWICE
+    if_set FL_AGAIN, .evening
+    say "A bell, a bucket", "of stones, a bench", "at the end."
+    say "That's the whole", "tour. Mind the", "swans."
+    done
+.evening
+    if_walks 6, .evening2
+    if_night 2, .warm
+    if_night 3, .wind
+    if_night 4, .snow
+    if_night 5, .stars
+    say "Rain on the water.", "Only the lake", "going visiting."
+    done
+.warm
+    say "Warm one. Look at", "them all, out over", "the planks."
+    done
+.wind
+    say "Leaves everywhere.", "I swept. I have", "stopped sweeping."
+    done
+.snow
+    say "Snow! I scraped", "the boat. It was", "still cold."
+    done
+.stars
+    say "Look up now and", "then tonight. One", "fell in my tea."
+    done
+.evening2
+    if_night 2, .warm2
+    if_night 3, .wind2
+    if_night 4, .snow2
+    if_night 5, .stars2
+    say "Rain again. The", "lake says it is", "nobody's fault."
+    done
+.warm2
+    say "Warm. One of those", "lights asked me", "the time."
+    done
+.wind2
+    say "I have named some", "of the leaves.", "There goes Colin."
+    done
+.snow2
+    say "I made a small", "ferryman. Already", "looks tired."
+    done
+.stars2
+    say "Another star in my", "tea. I drink it", "faster now."
+    done
+.last
+    flag_on FL_PELL_HUM
+    if_set FL_AGAIN, .parting
+    say "There aren't any", "swans. I like to", "mention them."
+    done
+.parting
+    if_walks WALK_MOSS, .sailed
+    if_walks 7, .boat
+.sailed
+    if_then FL_BOAT, .paper
+    if_then FL_KITE, .kite
+.rope
+    say "Off you go. I have", "a rope to look at."
+    done
+.boat
+    say "Moss caught the", "boat. By a nose.", "It took all night."
+    done
+.paper
+    if_night 3, .kite1
+    if_night 5, .rope
+    say "A paper boat went", "by last time. It", "had no ticket."
+    done
+.kite1
+    if_then FL_KITE, .kite
+    goto .rope
+.kite
+    say "There's a kite on", "the hill. Yours? I", "waved to be safe."
+    done
+
+MoleTalk:
+    if_set FL_MOLE_HUM, PeopleNod
+    who "Tamsin", SFX_TALK_MID
+    if_set FL_MOLE, .more
+    flag_on FL_MOLE
+    if_before FL_MOLE, .again
+    if_set FL_LAMP, .you
+    say "Evening. I keep", "the signals. I", "can't see, mind."
+    say "I go by the bell.", "One, two, and pull", "on the third."
+    say "Want a go? There's", "the lever. Wait", "for the third one."
+    done
+.you
+    say "Evening. So that", "was you, then!", "Clean as a bell."
+    say "I keep the signals", "by ear. You pulled", "it on the third."
+    done
+.again
+    if_set FL_LAMP, .did
+    if_last P_HALT, 2, .knows
+    if_had CARD_LAMP, .knows
+    say "You came back. The", "trains never do.", "Same ones, I mean."
+    goto .cousin
+.did
+    say "I knew that pull.", "Nobody else waits", "for the third."
+    goto .cousin
+.knows
+    if_night 3, .oiled
+    if_night 5, .oiled
+    say "My relief is here!", "Lever's where you", "left it."
+    goto .cousin
+.oiled
+    say "You pulled it well", "last time. I oiled", "it. I think."
+.cousin
+    if_told TALE_TAMSIN, 5, .waiting
+    if_told TALE_TAMSIN, 4, .coming
+    if_told TALE_TAMSIN, 3, .hat
+    if_told TALE_TAMSIN, 2, .light
+    if_told TALE_TAMSIN, 1, .end
+    say "My cousin writes.", "The tunnel's well.", "No other news."
+    tell TALE_TAMSIN
+    done
+.end
+    say "Cousin got to the", "far end. Found it", "was also a start."
+    tell TALE_TAMSIN
+    done
+.light
+    say "Cousin met a light", "in the tunnel. It", "was not a train."
+    tell TALE_TAMSIN
+    done
+.hat
+    say "It was the lamp on", "Cousin's own hat.", "They are friends."
+    tell TALE_TAMSIN
+    done
+.coming
+    say "Cousin is coming", "to see me. By", "tunnel. So: later."
+    tell TALE_TAMSIN
+    done
+.waiting
+    say "No cousin yet. I", "listen at the hole", "most evenings."
+    done
+.more
+    if_card CARD_TRAIN, .waved
+    if_ever CARD_TRAIN, .last ; somebody who has done it needs no telling
+    if_set FL_MOLE_TWICE, .last
+    flag_on FL_MOLE_TWICE
+    say "When one goes by,", "wave. Press A.", "They like that."
+    done
+.waved
+    flag_on FL_MOLE_HUM
+    if_night 2, .windows
+    if_night 4, .windows
+    say "The driver blew", "for you? All I get", "is the draught."
+    done
+.windows
+    say "They waved? I felt", "the windows go by.", "Warm ones."
+    done
+.last
+    flag_on FL_MOLE_HUM
+    if_set FL_AGAIN, .evening
+    say "My cousin inspects", "tunnels. We are", "very proud."
+    done
+.evening
+    if_night 2, .moths
+    if_night 3, .leaves
+    if_night 4, .snow
+    if_night 5, .stars
+    say "Rain on the rails.", "Each one is tuned", "to something else."
+    done
+.moths
+    say "Warm rails sing", "flat. I have", "written to them."
+    done
+.leaves
+    say "Leaves on the line", "they say. I say:", "on my hat."
+    done
+.snow
+    say "Snow. Trains come", "in on tiptoe. You", "have to listen."
+    done
+.stars
+    say "Stars falling, are", "they? Nobody asked", "for a signal."
+    done
+
+BramTalk:
+    if_set FL_BRAM_HUM, PeopleNod
+    who "Bram", SFX_TALK_HIGH
+    if_set FL_RETURNED, .friends
+    if_set FL_MITTEN, .found
+    if_set FL_BRAM, .waiting
+    flag_on FL_BRAM
+    if_told TALE_BRAM, 5, .wink
+    if_then FL_PROMISE, .promised
+    if_then FL_RETURNED, .once
+    if_before FL_RETURNED, .again
+    if_before FL_BRAM, .still
+    say "Have you seen a", "mitten? Like this", "one. But left."
+    if_least wScene, P_ORCHARD, .far
+    say "I had it here. I", "had it on the", "bench."
+    goto .will_you
+.far
+    say "I had it at the", "station. I had it", "on the bench."
+.will_you
+    ask "I'll look", "I might", .might
+    flag_on FL_PROMISE
+    say "Promise? Good. I", "will stand here", "and be cold."
+    done
+.might
+    say "That's all right.", "Might is most of a", "yes."
+    done
+.promised
+    if_then FL_RETURNED, .kept
+    say "You said you'd", "look. It's fine. I", "said I'd wait."
+    done
+.kept
+    say "You said you'd", "look, and you did!", "So. It's gone."
+    done
+.again
+    say "I lost a mitten", "again. Gran says", "it's on purpose."
+    done
+.once
+    if_told TALE_BRAM, 2, .lend
+    say "Don't laugh. It's", "gone again. The", "bench, I think."
+    done
+.lend
+    say "It was here a walk", "ago. I think it", "misses the bench."
+    done
+.wink
+    if_night 2, .cold_bench
+    if_night 5, .cold_bench
+    say "I've lost my", "mitten. You know", "where I lost it."
+    done
+.cold_bench
+    say "The bench has it.", "It was the bench's", "turn."
+    done
+.still
+    say "Still looking. It", "is small and red", "and left. Like me."
+    done
+.waiting
+    if_set FL_BRAM_TWICE, .cold
+    flag_on FL_BRAM_TWICE
+    if_least wScene, P_ORCHARD, .swing
+    say "I looked all round", "it. I didn't look", "on it."
+    done
+.swing
+    if_card CARD_SWING, .swung
+    if_ever CARD_SWING, .cold
+    say "There's a swing.", "Go on. Press A", "at the bottom."
+    done
+.swung
+    say "You swung! I saw", "feet over the", "wall. All four."
+    done
+.cold
+    flag_on FL_BRAM_HUM
+    if_before FL_BRAM, .pocket
+    say "It's fine. I have", "one warm hand and", "one pocket."
+    done
+.pocket
+    if_night 2, .ghost
+    if_night 4, .ghost
+    say "I put an apple in", "the other one. It", "isn't a hand."
+    done
+.ghost
+    say "This hand asked", "where the other", "one goes at night."
+    done
+.found
+    flag_off FL_MITTEN
+    flag_on FL_RETURNED
+    mood 1
+    if_before FL_RETURNED, .hello
+    say "That's it! That's", "the one! It's", "still warm!"
+    sound SFX_CARD
+    fx SPR_NOTE, -12, 80, -5, -6, 0, 30, 0
+    fx SPR_NOTE, 10, 78, 5, -6, 0, 30, 0
+    pause 50
+    say "I kept this one on", "so it would know", "what to match."
+    card CARD_PAIR
+    done
+; Each time it comes home there is a little more to tell.
+.hello
+    if_night 2, .arrived
+    if_night 5, .arrived
+    say "There it is! Hello", "left one. You came", "by turtle."
+    goto .home
+.arrived
+    say "Left one! Where", "have you been? No,", "let it rest."
+.home
+    sound SFX_CARD
+    fx SPR_NOTE, -12, 80, -5, -6, 0, 30, 0
+    fx SPR_NOTE, 10, 78, 5, -6, 0, 30, 0
+    pause 50
+    if_told TALE_BRAM, 6, .next
+    if_told TALE_BRAM, 5, .pair
+    if_told TALE_BRAM, 4, .truth
+    if_told TALE_BRAM, 3, .saw
+    if_told TALE_BRAM, 2, .asked
+    if_told TALE_BRAM, 1, .sewed
+    say "Gran knitted a", "string to join", "them. I lost that."
+    goto .told
+.sewed
+    say "Gran sewed my name", "in it. Now when", "it's lost, I am."
+    goto .told
+.asked
+    say "Gran asked who", "finds it. I said a", "turtle. She knew."
+    goto .told
+.saw
+    say "I saw you find it.", "You sat down. You", "stayed a while."
+    goto .told
+.truth
+    say "It isn't lost. I", "put it there. You", "sit down, then."
+    goto .told
+.pair
+    say "Gran made one for", "the bench. I said", "it was cold."
+.told
+    tell TALE_BRAM
+    card CARD_PAIR
+    done
+.next
+    say "Same again next", "time? I'll lose it", "properly."
+    card CARD_PAIR
+    done
+.friends
+    flag_on FL_BRAM_HUM
+    if_before FL_RETURNED, .still_two
+    say "Look. Two."
+    done
+.still_two
+    if_night 2, .wave
+    if_night 4, .wave
+    say "Look. Still two."
+    done
+.wave
+    say "This one is waving", "at that one."
+    done
+
+OwlTalk:
+    if_set FL_OWL_HUM, PeopleNod
+    who "Quill", SFX_TALK_MID
+    if_set FL_OWL, .more
+    flag_on FL_OWL
+    if_last P_HILL, 1, .found
+    if_had CARD_STARS, .found
+    if_before FL_OWL, .again
+    say "Careful of the", "charts. Well, no,", "they're wrong."
+    say "I lose a figure", "every night. Look,", "and A asks me."
+    done
+.again
+    if_night 3, .you
+    if_night 5, .you
+    say "Ah, a second pair", "of eyes. I've lost", "a figure again."
+    done
+.you
+    say "You again, good. I", "have looked at it", "too long myself."
+    done
+.found
+    if_night 3, .warm
+    if_night 5, .warm
+    if_night 2, .arrow
+    say "My best assistant!", "Mine is the only", "sky that wanders."
+    done
+.arrow
+    say "You found it last", "time. I drew an", "arrow. It's gone."
+    done
+.warm
+    say "There you are. I", "kept the telescope", "warm for you."
+    done
+.more
+    if_card CARD_STARS, .thanks
+    if_set FL_OWL_TWICE, .last
+    flag_on FL_OWL_TWICE
+    if_card CARD_METEORS, .lay
+    if_ever CARD_METEORS, .last
+    say "There's a blanket", "further on, if you", "like them falling."
+    done
+.lay
+    say "You lay on the", "blanket. I have", "put you on a map."
+    done
+.thanks
+    flag_on FL_OWL_HUM
+    if_set FL_AGAIN, .more_thanks
+    say "So THAT is where", "it goes. I'll draw", "a little arrow."
+    done
+.more_thanks
+    if_night 1, .sorry
+    if_night 3, .sorry
+    if_night 4, .pin
+    say "Found. I told it", "you were coming.", "It hid better."
+    done
+.sorry
+    say "There! It says it", "is sorry. Hm.", "Look at it."
+    done
+.pin
+    say "I shall pin it", "down. Chart ten:", "one sky, one pin."
+    done
+.last
+    flag_on FL_OWL_HUM
+    if_set FL_STILL, .quiet
+    if_set FL_AGAIN, .evening
+.nine
+    say "The miller stops", "at nine. You can", "hear it stop."
+    done
+.quiet
+    say "You stopped the", "mill. Good. It", "turned my pages."
+    done
+.evening
+    if_night 1, .cloud
+    if_night 2, .moon
+    if_night 3, .name
+    if_night 4, .white
+    say "Eleven so far. Or", "one, eleven times.", "I must ask it."
+    done
+.cloud
+    say "A cloud sat on", "chart six. I have", "drawn the cloud."
+    done
+.moon
+    say "The moon is on no", "chart of mine. Too", "easy, I said once."
+    done
+.name
+    say "I named a star for", "you. It set early.", "No offence meant."
+    done
+.white
+    say "I drew the snow by", "mistake. It is my", "best chart yet."
     done
 
 ; ---- postcards -------------------------------------------------------------------------------------
@@ -1053,35 +1637,38 @@ CardTexts:
         dw Words{d:N}
         DEF N += 1
     ENDR
-Words0: words "The far shore", "You rang. Somebody", "rang back."
-Words1: words "Skipping home", "Flat stones know a", "little of flying."
+Words0: words "The bell", "You rang. Somebody", "rang back."
+Words1: words "Flat stones", "Flat stones know a", "little of flying."
 Words2: words "Two moons", "You stopped, so", "you saw the other."
-Words3: words "Small lights", "They only come to", "people who sit."
-Words4: words "Choir practice", "Low, middle, high,", "and one turtle."
-Words5: words "Night ferry", "Folded small and", "bound for anywhere"
-Words6: words "A hand in a window", "They waved first,", "or you did."
+Words3: words "Lights", "They only come to", "people who sit."
+Words4: words "The choir", "Low, middle, high,", "and one turtle."
+Words5: words "Paper boat", "Folded small, and", "off to anywhere."
+Words6: words "The train", "They waved first,", "or you did."
 Words7: words "All clear", "Pulled on the", "third bell."
-Words8: words "Left behind", "One mitten, still", "warm somehow."
-Words9: words "Windfalls", "One for you, and", "the rest for wasps"
-Words10: words "A matching pair", "Bram had kept the", "other one on."
-Words11: words "Higher", "The branch held.", "It always has."
-Words12: words "Lost and found", "It was there all", "along, up there."
-Words13: words "The mill at rest", "So quiet you could", "hear the grass."
-Words14: words "Falling lights", "Nobody agrees on", "how many."
-Words15: words "The front door", "Open before the", "second knock."
-Words16: words "The long way round", "Past the door, to", "where the lake is."
-Words17: words "One more minute", "Nearly home. Not", "quite yet."
+Words8: words "A mitten", "One mitten, still", "warm somehow."
+Words9: words "Windfalls", "One for you. Wasps", "have the others."
+Words10: words "A pair", "Bram had kept the", "other one on."
+Words11: words "The swing", "The branch held.", "It always has."
+Words12: words "The stars", "It was there all", "along, up there."
+Words13: words "Still mill", "So quiet you could", "hear the grass."
+Words14: words "Meteors", "Nobody agrees on", "how many."
+Words15: words "Front door", "Open before the", "second knock."
+Words16: words "The jetty", "Past the door, to", "where the lake is."
+Words17: words "One minute", "Nearly home. Not", "quite yet."
 Words18: words "Company", "A small light, and", "a long way to go."
 Words19: words "Every corner", "One place, and you", "missed nothing."
 Words20: words "Five good seats", "You sat in every", "one of them."
 Words21: words "The same song", "Two evenings, one", "tune. It is yours."
-Words22: words "Running late", "You ran, and the", "lamp was still lit"
+Words22: words "Running late", "You ran, and the", "lamp still burned."
 Words23: words "A whole song", "Six places, and no", "quiet between."
+Words24: words "No swans", "Pell was very firm", "about it."
+Words25: words "The slow post", "ARRIVED. ALSO WET", "HERE. BACK BY MAY."
+Words26: words "There and back", "Twelve walks, and", "never once late."
 
 ; For an empty mount: where to look.
 AlbumHints:
     dw HintFerry, HintReeds, HintHalt, HintOrchard, HintHill, HintHouse
-    dw Hint18, Hint19, Hint20, Hint21, Hint22, Hint23
+    dw Hint18, Hint19, Hint20, Hint21, Hint22, Hint23, Hint24, Hint25, Hint26
 HintFerry: words "An empty mount", "Something on the", "ferry bridge."
 HintReeds: words "An empty mount", "Something among", "the reeds."
 HintHalt: words "An empty mount", "Something at the", "night halt."
@@ -1091,11 +1678,14 @@ HintHouse: words "An empty mount", "Something by the", "lake house."
 Hint18: words "An empty mount", "Don't walk home", "alone."
 Hint19: words "An empty mount", "Find all a place", "has in one walk."
 Hint20: words "An empty mount", "Sit everywhere you", "can in one walk."
-Hint21: words "An empty mount", "Bring home the", "same song twice."
+Hint21: words "An empty mount", "Bring home a song", "from your book."
 Hint22: words "An empty mount", "Be home before the", "kettle boils."
 Hint23: words "An empty mount", "Bring Nan a tune", "from every place."
+Hint24: words "An empty mount", "Ask Pell about the", "swans. Every walk."
+Hint25: words "An empty mount", "The post is slow.", "Ten walks or so."
+Hint26: words "An empty mount", "A snail comes home", "in its own time."
 
-SECTION FRAGMENT "Story", ROMX
+SECTION "Wick", ROMX
 ; ---- Wick --------------------------------------------------------------------------------------------
 
 ; Rules are read from the top. The first one that holds, and still has
@@ -1107,19 +1697,44 @@ CompanionRules:
     rule P_FERRY, C_SEAT_HAD, CARD_MOON, T_SAY, 0
     rule P_REEDS, C_BEGAN, 1, T_SAY, 1
     rule P_HILL, C_SEAT_HAD, CARD_METEORS, T_SAY, 2
+    rule P_FERRY, C_BENCH, 3, T_SAY, 61
+    rule P_REEDS, C_BENCH, 3, T_SAY, 62
+    rule P_HALT, C_BENCH, 2, T_SAY, 63
+    rule P_HILL, C_BENCH, 4, T_SAY, 64
+    rule P_HOUSE, C_BENCH, 2, T_SAY, 65
     rule ANY, C_SAT_NEW, 3, T_SAY, 3
     rule ANY, C_SEATED, 0, T_HUM, 0
     ; just woken up
     rule ANY, C_FLAG, FL_SLEPT, T_SAY, 43
-    ; arriving, with last time in mind
-    rule P_FERRY, C_WALKS, 5, T_SAY, 30
+    ; arriving, a little differently on each walk
+    rule P_FERRY, C_NTH, 1, T_SAY, 33
+    rule P_FERRY, C_NTH, 2, T_SAY, 50
+    rule P_FERRY, C_NTH, 3, T_SAY, 51
+    rule P_FERRY, C_NTH, 4, T_SAY, 52
+    rule P_FERRY, C_NTH, 5, T_SAY, 30
+    rule P_FERRY, C_NTH, 6, T_SAY, 53
+    rule P_FERRY, C_NTH, 7, T_SAY, 54
+    rule P_FERRY, C_NTH, 8, T_SAY, 55
+    rule P_FERRY, C_NTH, 9, T_SAY, 56
+    rule P_FERRY, C_NTH, 14, T_SAY, 57
+    rule P_FERRY, C_NTH, 19, T_SAY, 58
+    rule P_FERRY, C_SWAN, 0, T_SAY, 59
+    rule P_FERRY, C_SWAN, 1, T_SAY, 60
     rule P_FERRY, C_NOTED, FACT_RUNNER, T_SAY, 31
     rule P_FERRY, C_NOTED, FACT_SITTER, T_SAY, 32
-    rule P_FERRY, C_WALKS, 1, T_SAY, 33
     rule P_REEDS, C_MET, 1, T_SAY, 4
+    rule P_REEDS, C_UNREAD, 0, T_SAY, 66
+    rule P_REEDS, C_THEN, FL_BOAT, T_SAY, 67
     rule P_REEDS, C_POSTED, CARD_LIGHTS, T_SAY, 5
     rule P_HALT, C_RUSHED, 1, T_SAY, 6
     rule P_HALT, C_FIRST, 0, T_SAY, 42
+    ; what Wick did before there was anybody to walk with
+    rule P_HILL, C_TALE, 0, T_SAY, 44
+    rule P_HILL, C_TALE, 1, T_SAY, 45
+    rule P_HILL, C_TALE, 2, T_SAY, 46
+    rule P_HILL, C_TALE, 3, T_SAY, 47
+    rule P_HILL, C_TALE, 4, T_SAY, 48
+    rule P_HILL, C_TALE, 5, T_SAY, 49
     ; the tune just kept, against the one before
     rule P_FERRY, C_ALWAYS_KEPT, 3, T_SAY, 7
     rule P_FERRY, C_SAME, 0, T_SAY, 8
@@ -1133,12 +1748,21 @@ CompanionRules:
     rule P_HILL, C_SAME, 0, T_SAY, 16
     rule P_HILL, C_OTHER, 0, T_SAY, 17
     rule ANY, C_ALL, 0, T_SAY, 18
-    ; what the walker carries and has done tonight
+    ; what the walker carries and has done, tonight and last time
     rule P_ORCHARD, C_MITTEN, 1, T_SAY, 41
     rule P_ORCHARD, C_MITTEN, 0, T_SAY, 19
     rule P_HILL, C_FLAG, FL_RETURNED, T_SAY, 20
     rule P_HOUSE, C_FLAG, FL_BOAT, T_SAY, 21
+    rule P_HALT, C_HAD, CARD_MITTEN, T_SAY, 68
+    rule P_ORCHARD, C_HAD, CARD_SWING, T_SAY, 69
+    rule P_HILL, C_THEN, FL_KITE, T_SAY, 70
+    rule P_HILL, C_THEN, FL_STILL, T_SAY, 71
     ; the evening itself
+    rule P_REEDS, C_ENCORE, 1, T_SAY, 72
+    rule P_REEDS, C_ENCORE, 2, T_SAY, 73
+    rule P_HALT, C_ENCORE, 3, T_SAY, 74
+    rule P_HALT, C_ENCORE, 4, T_SAY, 75
+    rule P_ORCHARD, C_ENCORE, 5, T_SAY, 76
     rule P_REEDS, C_NIGHT, 1, T_SAY, 35
     rule P_REEDS, C_NIGHT, 2, T_SAY, 36
     rule P_HALT, C_NIGHT, 3, T_SAY, 37
@@ -1170,7 +1794,7 @@ MACRO line
 ENDM
 CompanionLines:
     DEF N = 0
-    REPT 44
+    REPT 77
         dw Line{d:N}
         DEF N += 1
     ENDR
@@ -1181,14 +1805,14 @@ Line3: line "You never sat down", "here last time."
 Line4: line "You sat down. That", "is how I knew."
 Line5: line "I still live here,", "on paper."
 Line6: line "You don't stop", "much, do you?"
-Line7: line "You always bring", "this one from here"
+Line7: line "Always this one,", "from this place."
 Line8: line "That tune again!", "I hoped so."
 Line9: line "You changed it.", "I like both."
 Line10: line "The same reeds,", "the same tune."
 Line11: line "You chose another", "one here before."
 Line12: line "Our old halt tune.", "It still fits."
 Line13: line "Not the one you", "kept last time."
-Line14: line "Orchard song, same", "as last time. Good"
+Line14: line "The orchard song,", "same as last time."
 Line15: line "You swapped the", "orchard tune."
 Line16: line "That hill tune", "again! It's yours."
 Line17: line "Another hill tune.", "Same hill, though."
@@ -1196,13 +1820,13 @@ Line18: line "All three cards!", "I looked too."
 Line19: line "A mitten, small", "and red. Whose?"
 Line20: line "Bram had two warm", "hands. Your doing."
 Line21: line "I think your boat", "beat us home."
-Line22: line "You ran here last", "time. This is nice"
+Line22: line "You ran here last", "time. Nicer, this."
 Line23: line "We are going very", "fast. I am small."
 Line24: line "You went back for", "a look. I like it."
 Line25: line "You find your own", "way. I'll follow."
 Line26: line "I won't point. You", "like to find it."
-Line27: line "No card from the", "halt. Look again?"
-Line28: line "All that sky, and", "no card of it yet."
+Line27: line "Nothing from the", "halt tonight. Yet."
+Line28: line "All that sky, and", "no card tonight."
 Line29: line "No tune from here", "last time. Listen?"
 Line30: line "I know all your", "footsteps now."
 Line31: line "Slowly tonight? Or", "the fast way?"
@@ -1216,8 +1840,43 @@ Line38: line "I melt the snow a", "little. Sorry."
 Line39: line "One fell! Did you", "see it? I did."
 Line40: line "You told the mill", "to hush. It did!"
 Line41: line "Bram's mitten. I", "know that red."
-Line42: line "We can turn round,", "you know. Any time"
+Line42: line "We can turn round,", "you know. Always."
 Line43: line "You dozed off. I", "kept the light on."
+Line44: line "Before you I lit a", "keyhole. Dull job."
+Line45: line "I asked to be a", "star. In writing."
+Line46: line "They said: too low", "and too chatty."
+Line47: line "I still look up.", "Not to check. No."
+Line48: line "A star wrote back.", "They have a place."
+Line49: line "I said I had one.", "It walks slowly."
+Line50: line "Three walks. That", "is a habit now."
+Line51: line "I bet a moth you'd", "come. It owes me."
+Line52: line "Fifth walk. I have", "stopped counting."
+Line53: line "Moss made it. Say", "it slowly."
+Line54: line "Pell waved. I did", "too. Small wave."
+Line55: line "We could just stay", "here. No? Fine."
+Line56: line "Ten walks. My feet", "would be sore."
+Line57: line "Somebody got off", "the boat. Slowly."
+Line58: line "Twenty. You may be", "a regular."
+Line59: line "Is that a swan? I", "won't tell Pell."
+Line60: line "The swan looked at", "me. I went out."
+Line61: line "Your half of the", "bench is bigger."
+Line62: line "I was waiting here", "for a moth. Well."
+Line63: line "The next train is", "late. So are we."
+Line64: line "I like that star.", "No, that's a mill."
+Line65: line "Nan can see us.", "She is pretending."
+Line66: line "That letter is", "still not posted."
+Line67: line "You sailed a whole", "letter. Bold."
+Line68: line "Bench first? I", "know how it goes."
+Line69: line "The swing again?", "I'll hold the air."
+Line70: line "Your kite stayed", "up. So would I."
+Line71: line "The mill still", "talks about you."
+Line72: line "If I hiss, it is", "only the rain."
+Line73: line "My cousins again.", "Act natural."
+Line74: line "That leaf was", "faster than you."
+Line75: line "Snow. Everything", "is pretending."
+Line76: line "I don't wish on", "them. We've met."
+DEF LINE_TALE EQU 44    ; its own story, a step each walk
+DEF LINE_TALE_END EQU 50
 DEF LINE_QUIET EQU 34
 DEF LINE_COUNT EQU LINES
-ASSERT LINES <= 64
+ASSERT LINES <= SAID_SIZE * 8

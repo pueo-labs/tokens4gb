@@ -326,12 +326,32 @@ Tonight:
     ld b, a
     ld a, 6
     sub b
+    jr nc, .there
+    ; After a winter away it comes back the same way, and stays.
+    ld a, b
+    sub WALK_MOSS
     jr c, .nobody
+    cp P_HOUSE
+    jr c, .there
+    ld a, P_HOUSE
+.there
     ld hl, wScene
     cp [hl]
     ld a, FL_MOSS
     call z, FlagSet
 .nobody
+    ; Pell's swan, once there has been enough talk about it.
+    ld a, [wScene]
+    and a
+    jr nz, .noSwan
+    ld a, [wWalks]
+    cp WALK_SWAN
+    jr c, .noSwan
+    ld a, [wTales + TALE_PELL]
+    cp 3
+    ld a, FL_SWAN
+    call nc, FlagSet
+.noSwan
     ; A kite let up last time is still up.
     ld a, [wScene]
     cp P_HILL

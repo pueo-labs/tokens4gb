@@ -76,6 +76,13 @@ WalkerTick:
     jr nz, .west
     xor a
     ld [wFace], a
+    ; The jetty ends before the lake does.
+    call AtJetty
+    jr c, .onward
+    ld a, [wX]
+    cp LOW(JETTY_X + 8)
+    jp nc, .posed
+.onward
     ld hl, wXSub
     ld a, [hl]
     add e

@@ -1,5 +1,13 @@
 ; Battery memory. Two copies take turns, so a power cut during a write always
 ; leaves the older one whole. Cartridge RAM is open only inside these routines.
+DEF MORE_SIZE EQU 2
+; Stories that move a step on each walk.
+DEF TALE_PELL EQU 0
+DEF TALE_BRAM EQU 1
+DEF TALE_TAMSIN EQU 2
+DEF TALE_WICK EQU 3
+DEF TALE_COUNT EQU 4
+
 SECTION "Kept", WRAM0
 wKeep:
 ; the long memory
@@ -40,12 +48,20 @@ wLastCards: ds 3         ; postcards found on the previous walk
 wLastFlags: ds 5         ; its story flags
 wEverFlags: ds 5         ; and those of every walk finished
 wOrigin: db              ; how Wick first joined: 1 by sitting, 2 by catching up
+wWalk4:                  ; layout 4 ended here
+; Room for more of the same, and the stories that go on from walk to walk.
+wAlbumMore: db           ; postcards from number 24 on
+wLastMore: ds MORE_SIZE  ; story flags from 40 on: last time, ever, tonight
+wEverMore: ds MORE_SIZE
+wMore: ds MORE_SIZE
+wTales: ds TALE_COUNT    ; how many steps of each story have been told
 wKeepEnd:
 DEF KEEP_SIZE EQU wKeepEnd - wKeep
+DEF SIZE_4 EQU wWalk4 - wKeep
 DEF SIZE_3 EQU wWalk3 - wKeep
 DEF SIZE_2 EQU wWalkOld - wKeep
-ASSERT KEEP_SIZE + 6 <= 512 && SIZE_3 == 253 && SIZE_2 == 156
-DEF LAYOUT EQU 4
+ASSERT KEEP_SIZE + 6 <= 512 && SIZE_4 == 267 && SIZE_3 == 253 && SIZE_2 == 156
+DEF LAYOUT EQU 5
 wSaveTurn: db            ; sequence of the newest copy
 wSaveState: db           ; 0 fresh cartridge, 1 loaded, 2 written and read back, 3 failed, 4 damaged
 
@@ -114,8 +130,8 @@ Newer:
     ret
 
 ; Every layout there has been, the newest first: where its two copies are,
-; its version and its size. The third and the fourth share their places. That
-; is safe, because a write always goes to the older copy and never touches the
+; its version and its size. All since the third share their places. That is
+; safe, because a write always goes to the older copy and never touches the
 ; other, whichever layout that one has.
 MACRO layout ; first copy, second copy, version, bytes
     dw \1, \2
@@ -124,6 +140,7 @@ MACRO layout ; first copy, second copy, version, bytes
 ENDM
 Layouts:
     layout sCopyA, sCopyB, LAYOUT, KEEP_SIZE
+    layout sCopyA, sCopyB, 4, SIZE_4
     layout sCopyA, sCopyB, 3, SIZE_3
     layout sOldA, sOldB, 2, SIZE_2
     dw 0

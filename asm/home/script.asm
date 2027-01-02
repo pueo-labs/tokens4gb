@@ -1,5 +1,6 @@
 ; The paper (a window for words) and the small script language behind every
-; conversation and discovery. Scripts live in one bank and are only data.
+; conversation and discovery. Scripts are only data. They begin in one bank
+; and may go on in another.
 
 DEF OP_END EQU 0
 DEF OP_SAY EQU 1
@@ -29,6 +30,8 @@ DEF OP_RESULT EQU 24
 DEF OP_IFLEAST EQU 25
 DEF OP_IFBIT EQU 26
 DEF OP_IFANY EQU 27
+DEF OP_TELL EQU 28
+DEF OP_FAR EQU 29
 
 MACRO say
     db OP_SAY
@@ -131,16 +134,34 @@ MACRO if_any ; bytes in work RAM, how many: is one of them not zero?
     dw \3
 ENDM
 MACRO if_then ; flag, as the previous walk left it
-    db OP_IFBIT, LOW(wLastFlags), HIGH(wLastFlags), \1
+    IF \1 < FLAGS_FIRST
+        db OP_IFBIT, LOW(wLastFlags), HIGH(wLastFlags), \1
+    ELSE
+        db OP_IFBIT, LOW(wLastMore), HIGH(wLastMore), \1 - FLAGS_FIRST
+    ENDC
     dw \2
 ENDM
 MACRO if_before ; flag, set on any walk finished so far
-    db OP_IFBIT, LOW(wEverFlags), HIGH(wEverFlags), \1
+    IF \1 < FLAGS_FIRST
+        db OP_IFBIT, LOW(wEverFlags), HIGH(wEverFlags), \1
+    ELSE
+        db OP_IFBIT, LOW(wEverMore), HIGH(wEverMore), \1 - FLAGS_FIRST
+    ENDC
     dw \2
 ENDM
 MACRO if_had ; card, found on the previous walk
     db OP_IFBIT, LOW(wLastCards), HIGH(wLastCards), \1
     dw \2
+ENDM
+MACRO elsewhere ; go on at a script in another bank
+    db OP_FAR, BANK(\1)
+    dw \1
+ENDM
+MACRO tell ; story: one more step of it has been told
+    db OP_TELL, \1
+ENDM
+MACRO if_told ; story, at least so many steps told
+    if_least wTales + \1, \2, \3
 ENDM
 MACRO result ; an answer for the code that ran the script
     db OP_RESULT, \1
@@ -163,6 +184,8 @@ wLater: db               ; rows still to write for a caption
 wLaterText: dw
 wLaterBank: db
 wLaterRow: db            ; low byte of the next cell
+wPatience: db            ; 1 when words turn by themselves
+wPatienceLeft: dw
 wNative: dw              ; routine running for the story, 0 when none
 
 SECTION "Script code", ROM0
@@ -184,6 +207,7 @@ RunScript:
     call CaptionDrop
     call ScriptLoop
     call PaperClose
+    far_call PromptsSettle
     xor a
     ld [wFrozen], a
     ld [wMood], a
@@ -258,7 +282,7 @@ ScriptOps:
     dw 0, OpSay, OpWho, OpSet, OpIf, OpIfNot, OpGoto, OpCard, OpSfx, OpWait
     dw OpAsk, OpFx, OpNative, OpMood, OpRipple, PaperClose, OpIfCard, OpIfEver
     dw OpIfFail, OpClear, OpIfLast, OpIfLate, OpIfNight, OpIfWalks, OpResult
-    dw OpIfLeast, OpIfBit, OpIfAny
+    dw OpIfLeast, OpIfBit, OpIfAny, OpTell, OpFar
 
 OpSet:
     call ScriptByte
@@ -357,6 +381,22 @@ OpIfAny:
     jp z, SkipWord
 OpIfTrue:
     jp OpGoto
+; The bank stays until the script ends. Whoever ran it puts the old one back.
+OpFar:
+    call ScriptByte
+    push af
+    call OpGoto
+    pop af
+    jp SetBank
+OpTell:
+    call ScriptByte
+    ld hl, wTales
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    jp Bump
 OpResult:
     call ScriptByte
     ld [wResult], a
@@ -369,7 +409,7 @@ OpIfCard:
     jp SkipWord
 OpIfEver:
     call ScriptByte
-    ld hl, wAlbum
+    call AlbumAt
     call BitTest
     jp nz, OpGoto
     jp SkipWord
@@ -599,7 +639,7 @@ OpSay:
 .letter
     call ScriptByte
     and a
-    jr z, .wait
+    jr z, .said
     cp 10
     jr z, .newline
     push af
@@ -636,6 +676,8 @@ OpSay:
     ld a, [wPaperRow + 1]
     ld h, a
     jr .line
+.said
+    call PatienceStart
 .wait
     ; A small mark says the page is finished.
     call WorldFrame
@@ -647,9 +689,12 @@ OpSay:
 .mark
     ld hl, MapPaper + 18
     call PokeVideo
+    call PatienceTick
+    jr z, .turned
     ldh a, [hNew]
     and (1 << PadA) | (1 << PadB)
     jr z, .wait
+.turned
     ld a, TILE_RULE
     ld hl, MapPaper + 18
     call PokeVideo
@@ -686,14 +731,52 @@ OpAsk:
     ld a, h
     ld [wPC + 1], a
     ret
-; A = 0 for the A button, 1 for B.
+; Words that come to somebody sitting still do not wait for ever: nobody may be
+; there. After twenty seconds with no button they turn by themselves, and the
+; evening goes on. wPatience is 1 while such words are up, and 0 otherwise.
+DEF PATIENCE EQU 1200
+PatienceStart:
+    ld a, LOW(PATIENCE)
+    ld [wPatienceLeft], a
+    ld a, HIGH(PATIENCE)
+    ld [wPatienceLeft + 1], a
+    ret
+; Zero set when nobody has pressed anything for too long.
+PatienceTick:
+    ld a, [wPatience]
+    and a
+    jr z, .wait
+    ldh a, [hHeld]
+    and a
+    jr nz, .again
+    ld hl, wPatienceLeft
+    ld a, [hl]
+    sub 1
+    ld [hli], a
+    ld a, [hl]
+    sbc 0
+    ld [hld], a
+    or [hl]
+    ret
+.again
+    call PatienceStart
+.wait
+    or 1
+    ret
+
+; A = 0 for the A button, 1 for B, and 2 when nobody was there to choose.
 WaitChoice:
+    call PatienceStart
+.wait
     call WorldFrame
+    call PatienceTick
+    ld a, 2
+    ret z
     ldh a, [hNew]
     bit PadA, a
     jr nz, .yes
     bit PadB, a
-    jr z, WaitChoice
+    jr z, .wait
     ld a, SFX_TURN
     call SoundEffect
     ld a, 1
@@ -858,6 +941,7 @@ MenuRun:
     ld a, [wMenuTop]
     inc a
     call PaperRaise
+    call PatienceStart
 .pick
     ld a, [wChoice]
     call MenuMark
@@ -865,6 +949,8 @@ MenuRun:
     call PokeVideo
 .idle
     call WorldFrame
+    call PatienceTick
+    jr z, .back
     ldh a, [hNew]
     bit PadA, a
     jr nz, .take
@@ -926,8 +1012,16 @@ MenuMark:
 
 ; ---- flags ------------------------------------------------------------------
 
-; A = flag. HL = byte, B = mask.
+; A = flag. HL = byte, B = mask. Flags from 40 on have a place of their own,
+; because a save may only grow at its end.
+DEF FLAGS_FIRST EQU 40
+MoreFlags:
+    sub FLAGS_FIRST
+    ld hl, wMore
+    jr BitAt
 FlagAt:
+    cp FLAGS_FIRST
+    jr nc, MoreFlags
     ld hl, wFlags
 BitAt:
     push de
@@ -957,16 +1051,21 @@ BitAt:
     ret
 .masks: db 1, 2, 4, 8, 16, 32, 64, 128
 FlagTest:                ; not zero when set
-    ld hl, wFlags
+    call FlagAt
+    ld a, [hl]
+    and b
+    ret
 BitTest:
     call BitAt
     ld a, [hl]
     and b
     ret
 FlagSet:
-    ld hl, wFlags
+    call FlagAt
+    jr SetIt
 BitSet:
     call BitAt
+SetIt:
     ld a, [hl]
     or b
     ld [hl], a

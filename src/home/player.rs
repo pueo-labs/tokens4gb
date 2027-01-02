@@ -3,6 +3,9 @@
 use crate::libretro::Console;
 use std::{collections::HashMap, path::Path};
 
+/// The last seat, at the end of the jetty.
+pub const JETTY: u16 = 728;
+
 pub struct Symbols(HashMap<String, (usize, usize)>);
 
 impl Symbols {
@@ -454,16 +457,9 @@ impl Player<'_> {
         self.finish(Self::pick(plan, 5, 2));
     }
 
-    /// Down the jetty, through the song, to the title.
+    /// Down the jetty, sit, through the song, to the title.
     pub fn finish(&mut self, choice: Choice) {
-        use crate::libretro::pad;
-        for _ in 0..1000 {
-            if self.byte("wFrozen") == 1 {
-                break;
-            }
-            self.hold(pad::RIGHT, 1);
-        }
-        self.talk(choice);
+        self.sit(JETTY, choice);
         self.until(2000, "the title", |p| {
             p.byte("wScene") == 6 && p.byte("wFade") == 0
         });
