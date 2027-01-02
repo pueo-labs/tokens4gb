@@ -16,6 +16,10 @@ This is independent homebrew, not affiliated with or endorsed by the hardware ma
 
 [Roadmap](ROADMAP.md) · [Design guide](docs/design-guide.md) · [Hardware budget](docs/hardware-budget.md) · [Model plan](docs/model-plan.md) · [Prior art](docs/prior-art.md)
 
+## Make your own
+
+[Your first Game Boy game](docs/make-a-game.md) takes ten minutes. `cargo t4 new` gives you Crumpet, a small finished game with sound and a saved best score. Change its pictures and rules, build it with one command, and let two emulators play it.
+
 ## Walk home
 
 | The bridge | By the reeds | Straight home | After waiting |
