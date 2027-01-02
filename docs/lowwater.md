@@ -10,6 +10,7 @@ Companion implementation and verification receipt for [issue 4](https://github.c
   - Headless `gameboy_core 0.3.3` skip-boot DMG replay ([replay/src/lowwater.rs](../replay/src/lowwater.rs)) across all four canonical histories (`H0..H3`) start-to-ending BOTH model-off (default) and model-on, verifying identical canonical state, SM83 `CanonDigest`, 160x112 4-shade village background pixels, 8 KiB MBC5 `LW01` battery SRAM, and 4-channel DMG APU PCM output, plus real power-off/on cold-boot SRAM reopen, live late-return / 1-frame `B` cancel / `Start` reset fixtures, post-probe VBlank `LY <= 152`, and 4 planted-fault ROM-patched negative controls.
 - **Not claimed yet (open gates for issue 4):**
   - No second DMG emulator cross-check (e.g., SameBoy or BGB).
+  - Channel 3 is not proven on DMG. The wave load happens once with the channel off, but `AudioTick` retriggers channel 3 for each bass note without stopping it. [Pan Docs](https://gbdev.io/pandocs/Audio_details.html) describes wave RAM corruption from that on DMG, and `gameboy_core` does not model it. The PCM comparison cannot detect it.
   - No stock DMG boot ROM pass (the 48-byte logo field is deliberately blank for local homebrew builds).
   - No human playtest or blind authored-recombination vs learned-look-back comparison (authored recombination stays the default).
   - No physical Original Game Boy (DMG-01) hardware or non-backlit LCD contrast pass. No proprietary firmware, commercial assets, or public binary distribution are included.

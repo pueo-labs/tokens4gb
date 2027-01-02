@@ -1,8 +1,20 @@
 # Tokens4GB
 
-Assembly language model and agent experiments for Game Boy, with a Rust host toolkit.
+**New work for the original Game Boy, made with everything we know now.**
 
-**Status: one finished game, played in emulators only.** [A Song for the Walk Home](#a-song-for-the-walk-home) is complete, has sound that no person has heard yet, and has never run on a console. The other images are experiments. In the first of them, a silent authored walk, the controller replay reaches three different shelter postcards in a DMG emulator starting at cartridge entry. It skips the boot ROM. No inference, stock boot or hardware pass is claimed for any of them. This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+Four shades, four buttons and a screen the size of a matchbox. It went everywhere with us, and it never asked for much. We think it still has things to say.
+
+Today we can bake a turning 3D scene into a handful of tiles, measure every cycle of a frame, and try a hundred versions of a walk until one feels right. We are also building small minds for it: a companion who waited with you, remembers it, and says so next time. In your pocket, on the machine itself, with nothing to connect to.
+
+We want you to say "wow, I had no idea it could do that", and then to carry it around because you love it.
+
+Tokens4GB is games, apps and the tools to make your own, in assembly for a stock DMG cartridge.
+
+**Where it is today.** One finished game, played in emulators only, and a few experiments. [A Song for the Walk Home](#a-song-for-the-walk-home) is complete. Its sound has not been heard by a person, and it has never run on a console. The silent walk below it is the first experiment: its controller replay reaches three different shelter postcards in a DMG emulator from cartridge entry and skips the boot ROM. There is no language model, generated token, stock boot or hardware pass.
+
+This is independent homebrew, not affiliated with or endorsed by the hardware makers.
+
+[Roadmap](ROADMAP.md) · [Design guide](docs/design-guide.md) · [Hardware budget](docs/hardware-budget.md) · [Model plan](docs/model-plan.md) · [Prior art](docs/prior-art.md)
 
 ## A Song for the Walk Home
 
@@ -190,6 +202,8 @@ To regenerate the four SVGs after an intentional scene change, run that command 
 `rom inspect` checks mapper/header and bank layout, and `rom lowwater` runs the Low Water DMG Chapter 1 reference oracle, `LW_CARD_V1` look-back contract, and stock 8 KiB WRAM budget checks. The separate Rust replay checks controller routes, screens, MBC5 SRAM cold boots, and 4-channel APU output. Bank-aware model packing, multi-token parity and physical timing remain planned.
 
 ## Build order
+
+The [roadmap](ROADMAP.md) breaks these steps into milestones with evidence for each.
 
 1. Measure the platform’s real memory and timing envelope; boot a visible original screen and play one fully authored interaction, including cancel.
 2. Match the Rust reference on the target assembly kernels, verify packed weights, and generate one exact token from a real small checkpoint. A corrupted-weight or wrong-output fixture must fail.
