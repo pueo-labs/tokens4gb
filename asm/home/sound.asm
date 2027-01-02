@@ -1152,6 +1152,8 @@ WaveTable:
     db $01, $36, $8a, $cd, $ef, $ff, $fe, $dc, $ba, $87, $65, $43, $21, $10, $00, $00
     db $48, $ce, $ff, $ec, $84, $20, $02, $48, $ce, $ec, $84, $20, $00, $12, $33, $34
     db $ff, $ee, $dd, $cc, $bb, $aa, $99, $88, $77, $66, $55, $44, $33, $22, $11, $00
+    ; the first again with its overtones up, so that a small speaker has some of it
+    db $9c, $ef, $ff, $ff, $ee, $fe, $d9, $51, $03, $8d, $fd, $95, $21, $00, $00, $25
 
 SECTION "Effect data", ROMX, BANK[3]
 DEF FXN = 0

@@ -38,14 +38,24 @@ pub const SONGS: &[Song] = &[
             "@1 o4 l8 r4 d4 g4 b4 a4. g f+4 d4 e4 g4 b4. a g2. r4
              >c4. <b a4 e4 >d4. c <b4 g4 a4 b4 g4 e4 f+2. r4
              r4 d4 g4 >d4 c4. <b a4 f+4 g4 >e4 d4 <b4 >c2. r4
-             e4. d c4 <a4 b4. a g4 e4 a4 f+4 d4 f+4 g2. r4",
+             e4. d c4 <a4 b4. a g4 e4 a4 f+4 d4 f+4 g2. r4
+             r4 e4 g4 b4 >c4. <b g2 r4 d4 b4 g4 a2. r4
+             r4 b4 >e4 d4 c4. <b g4 e4 a4 >c4 e4. d< f+2. r4
+             g4. a g4 e4 d4 g4 b2 >c4 <b4 a4 e4 g2. r4
+             e4 g4 >c4. <b a4 f+4 d4 f+4 g1 r1",
             "@2 o4 l8 [dgb>d<bgdg]1 [df+a>d<af+df+]1 [egb>e<bgeg]1 [dgb>d<bgdg]1
              [ea>c e c<a e a]1 [dgb>d<bgdg]1 [eg>c e c<g e g]1 [df+a>d<af+df+]1
              [dgb>d<bgdg]1 [df+a>d<af+df+]1 [egb>e<bgeg]1 [eg>c e c<g e g]1
-             [ea>c e c<a e a]1 [egb>e<bgeg]1 [df+a>d<af+df+]1 [dgb>d<bgdg]1",
-            "@0 o2 l4 g2>d<g f+2>d<f+ e2be g2>d<g a2>e<a g2>d<g c2g c d2a d
-             g2>d<g f+2>d<f+ e2be c2gc a2>e<a e2be d2ad g2>d<g",
-            "[h8r8h8h8 h8r8h8r8]16",
+             [ea>c e c<a e a]1 [egb>e<bgeg]1 [df+a>d<af+df+]1 [dgb>d<bgdg]1
+             ebgb>e<bgb e>c<g>c e c<g>c< dbgb>d<bgb daf+a>d<af+a
+             ebgb>e<bgb e>c<g>c e c<g>c< e>c<a>c e c<a>c< daf+a>d<af+a
+             e>c<g>c e c<g>c< dbgb>d<bgb e>c<a>c e c<a>c< ebgb>e<bgb
+             [eg>c e c<g e g]1 [df+a>d<af+df+]1 [dgb>d<bgdg]2",
+            "@3 o2 l4 g2>d<g f+2>d<f+ e2be g2>d<g a2>e<a g2>d<g c2g c d2a d
+             g2>d<g f+2>d<f+ e2be c2gc a2>e<a e2be d2ad g2>d<g
+             e2be c2gc g2>d<g d2ad e2be c2gc a2>e<a d2ad
+             c2gc g2>d<g a2>e<a e2be c2gc d2ad g2>d<g g2.r4",
+            "[h8r8h8h8 h8r8h8r8]16 [h8r8r8h8 h8r8h8r8]15 r1",
         ],
     },
     Song {
@@ -98,11 +108,15 @@ pub const SONGS: &[Song] = &[
         id: "SONG_HILL",
         tempo: 76,
         parts: [
-            "@4 o5 l4 r1 g2.e d1 r1 r1 b2.g a1 r1 >c2<b g e2.d c1 r1 <b2>d g f+1 r1 r1",
+            "@4 o5 l4 r1 g2.e d1 r1 r1 b2.g a1 r1 >c2<b g e2.d c1 r1 <b2>d g f+1 r1 r1
+             r1 b2.g e1 r1 r1 >d2.<b a1 r1 >c2<a e a1 g2.e r1 <b2>e g g2.e f+1 r1",
             "@6 o4 l8 [c g >d e<]4 [g >d a b<]4 [<a>e b >c<]4 [d a >e f+<]4
-             [c g >d e<]4 [<a>e b >c<]4 [g >d a b<]4 [d a >e f+<]4",
-            "@2 o2 l1 c c g g a a d d c c a a g g d d",
-            "[w1 r1]8",
+             [c g >d e<]4 [<a>e b >c<]4 [g >d a b<]4 [d a >e f+<]4
+             [<b>e g b]4 [c e g >d<]4 [d g b >d<]4 [d f+ a >e<]4
+             [e a >c e<]4 [c g >d e<]4 [e b >f+ g<]4 [d a >e f+<]4",
+            "@2 o2 l1 c c g g a a d d c c a a g g d d
+             e e c c g g d d a a c c e e d d",
+            "[w1 r1]16",
         ],
     },
     Song {
@@ -122,12 +136,12 @@ pub const SONGS: &[Song] = &[
         tempo: 92,
         parts: [
             "[r1]26",
-            "@3 o4 l2 [r1]12 @2 l8
+            "@3 o4 l2 gb af+ gb eg a>c< af+ f+b gb ge af+ gb g1 @2 l8
              [dgb>d<bgdg]1 [df+a>d<af+df+]1 [egb>e<bgeg]1 [eg>c e c<g e g]1
              [ea>c e c<a e a]1 [df+a>d<af+df+]1 [df+b>d<bf+df+]1 [egb>e<bgeg]1
              [eg>c e c<g e g]1 [df+a>d<af+df+]1 [dgb>d<bgdg]2
              @3 d4g4b4>d4< r1",
-            "@0 o2 l4 [g2>d2< f+2>d2< e2b2 c2g2 a2>e2< d2a2 <b2>f+2 e2b2 c2g2 d2a2 g2>d2< g2>d2<]2 g1 r1",
+            "@3 o2 l4 [g2>d2< f+2>d2< e2b2 c2g2 a2>e2< d2a2 <b2>f+2 e2b2 c2g2 d2a2 g2>d2< g2>d2<]2 g1 r1",
             "[r1]12 [k8h8h8h8 s8h8h8h8]12 [r1]2",
         ],
     },
