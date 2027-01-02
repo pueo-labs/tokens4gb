@@ -504,21 +504,24 @@ GameNote:
     ld a, [hl]
     ret
 TextListen: db "Listen and watch", 10, 0
-TextSing: db "Now you sing it", 10, "Left   Up   Right", 0
+TextSing: db "You sing. A: again", 10, "Left   Up   Right", 0
 
-; Three bells at uneven times. A must land after the third, within a second.
+; Three bells, evenly spaced, in a time of their own on each try. A must land
+; after the third, within a second.
 ; Too early is 1 and too late is 2, because they need different advice.
 SignalBells:
     ld hl, TextBells
     call CaptionShow
+    call Random
+    and 31
+    add 56               ; about a second apart, or a little more
+    ld [wGame + 1], a
     ld d, 3
 .bell
     push de
     ld a, d
     ld [wGame], a        ; bells still to come
-    call Random
-    and 63
-    add 45
+    ld a, [wGame + 1]
     ld c, a
     call .listen
     pop de
