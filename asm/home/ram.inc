@@ -54,6 +54,7 @@ wHourSource: dw          ; the hour on the screen
 wHourCount: db
 wHour: db
 wSailSource: dw
+wStrip: dw               ; the train, where this place has one
 wSailOn: db
 wSailClock: db
 wSailFrame: db

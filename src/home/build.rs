@@ -107,7 +107,8 @@ fn generate(dir: &Path) -> Result<String, String> {
     let mut table = String::from("SECTION \"Place table\", ROMX\nPlaceTable:\n");
     for (i, p) in places::all().iter().enumerate() {
         let k = places::pack(p)?;
-        writeln!(report, "{}: {} of 160 tiles", p.name, k.count).unwrap();
+        let snow = if i > 6 { ", snow" } else { "" };
+        writeln!(report, "{}{snow}: {} of 160 tiles", p.name, k.count).unwrap();
         let mut tiles = k.tiles.clone();
         tiles.resize(160 * 16, 0);
         write!(
@@ -123,8 +124,13 @@ fn generate(dir: &Path) -> Result<String, String> {
             (format!("PlaceGround{i}"), p.ground.clone()),
             (format!("PlaceHours{i}"), p.hours.concat()),
         ];
+        let strip = match i {
+            2 => "TrainStrip",
+            9 => "SnowStrip",
+            _ => "0",
+        };
         if !k.strip.is_empty() {
-            parts.push(("TrainStrip".into(), k.strip));
+            parts.push((strip.into(), k.strip));
         }
         if !k.sails.is_empty() {
             parts.push((format!("PlaceSails{i}"), k.sails.clone()));
@@ -139,7 +145,7 @@ fn generate(dir: &Path) -> Result<String, String> {
         write!(
             table,
             "    db BANK(PlaceTiles{i})\n    dw PlaceTiles{i}, PlaceMap{i}, PlaceColumns{i}, PlaceGround{i}, PlaceHours{i}\n    \
-             db {}, {columns}, {}, {}, {}\n    dw {sails}, PlaceRates{i}\n    ds 4\n",
+             db {}, {columns}, {}, {}, {}\n    dw {sails}, PlaceRates{i}, {strip}\n    ds 2\n",
             p.hours.len(),
             p.main_top,
             k.rows,

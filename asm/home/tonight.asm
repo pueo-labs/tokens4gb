@@ -25,7 +25,7 @@ wFromEast: db            ; 1 when the next place is entered backwards
 
 SECTION "Weather", ROM0
 ; The evening follows the number of walks, so no two in a row are alike.
-WeatherSet:
+NightSet:
     ld a, [wWalks]
     and a
     jr z, .night
@@ -37,6 +37,9 @@ WeatherSet:
     add 5
 .night
     ld [wNight], a
+    ret
+WeatherSet:
+    ld a, [wNight]
     ; * 7
     ld b, a
     add a

@@ -155,11 +155,20 @@ Halve:
 ; A = place. Loads art, level and light, with the screen already black.
 LoadPlace:
     ld [wScene], a
+    call NightSet
     ldh a, [hBank]
     push af
     ld a, BANK(PlaceTable)
     call SetBank
+    ; The places lie there once more under snow, after the title.
+    ld a, [wNight]
+    cp NIGHT_SNOW
     ld a, [wScene]
+    jr nz, .bare
+    cp P_TITLE
+    jr nc, .bare
+    add P_TITLE + 1
+.bare
     ld l, a
     ld h, 0
     ; 24 bytes each
@@ -248,6 +257,10 @@ LoadPlace:
     ld [wSailSource], a
     ld a, [hli]
     ld [wSailSource + 1], a
+    ld a, [wTemp + 20]
+    ld [wStrip], a
+    ld a, [wTemp + 21]
+    ld [wStrip + 1], a
     ; scroll slots follow the table: 18 bytes at the start of the blob
     ld a, [wTemp + 18]
     ld e, a
@@ -964,9 +977,11 @@ TrainColumn:
     jr nc, .near
     inc h
 .near
-    ld a, [wSailSource]
     push de
-    ld de, TrainStrip
+    ld a, [wStrip]
+    ld e, a
+    ld a, [wStrip + 1]
+    ld d, a
     add hl, de
     pop de
     REPT 3

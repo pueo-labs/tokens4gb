@@ -17,6 +17,7 @@ pub const QUARTER: u8 = 3;
 pub const EIGHTH: u8 = 4;
 pub const FRONT: u8 = 5;
 
+#[derive(Clone)]
 pub struct Place {
     pub name: &'static str,
     /// Rate for each of the 18 rows.
@@ -321,9 +322,80 @@ fn grass_front(c: &mut Canvas, seed: i32, wind: i32, flowers: bool) {
     }
 }
 
+/// A snow evening. Every edge that faces the sky has its share, the ground is
+/// white under a few blades, and nothing is in flower.
+fn white(
+    c: &mut Canvas,
+    m: &mut Canvas,
+    from: i32,
+    ground: impl Fn(i32) -> i32,
+    soil: std::ops::Range<i32>,
+    bank: bool,
+) {
+    let was = m.clone();
+    // How fast an edge may fall and still carry snow. The halt is short of tiles.
+    let soft = if from == 0 { 2 } else { 9 };
+    let open = |x: i32, y: i32| y < 0 || was.get(x, y) < 2;
+    for x in 0..m.w {
+        let g = ground(x);
+        for y in from..g {
+            // Posts and blades are too thin to hold any.
+            let run = |d: i32| {
+                (1..6)
+                    .take_while(|i| {
+                        (-1 - i / soft..2 + i / soft)
+                            .any(|u| was.get(x + d * i, y + u) > 1 && open(x + d * i, y + u - 1))
+                    })
+                    .count()
+            };
+            if was.get(x, y) > 1 && open(x, y - 1) && run(1) + run(-1) >= 8 {
+                m.set(x, y, 0);
+                if y > from {
+                    m.set(x, y - 1, 0);
+                }
+                // Broad things carry more.
+                if from == 0 && run(1) + run(-1) == 10 && was.get(x, y + 1) > 1 && y + 1 < g {
+                    m.set(x, y + 1, 0);
+                }
+            }
+        }
+        // Earth, not planks: those are pale on top already.
+        if soil.contains(&x) && (from == 0 || !(168..424).contains(&x)) {
+            let deep = 6 + (noise(x / 4 % 4, 0, 61) % 2) as i32;
+            for y in g + 1..m.h {
+                m.set(
+                    x,
+                    y,
+                    if bank && y - g > deep && (x + y) % 4 == 0 {
+                        1
+                    } else {
+                        0
+                    },
+                );
+            }
+        }
+    }
+    if bank {
+        for x in 0..256 {
+            for y in 112..144 {
+                let blade = c.get(x, y) == 3 && y > 121 && x / 8 % 4 == 1 && y < 139;
+                let hollow = (y - 126) * 2 + noise(x / 8 % 4, 1, 62) as i32 % 4 > (x + y) % 32;
+                let v = if blade {
+                    3
+                } else if hollow && (x + y * 2) % 4 == 0 {
+                    1
+                } else {
+                    0
+                };
+                c.set(x, y, v);
+            }
+        }
+    }
+}
+
 // ---- the places -----------------------------------------------------------
 
-fn ferry() -> Place {
+fn ferry(snow: bool) -> Place {
     let top = 64;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
@@ -353,7 +425,10 @@ fn ferry() -> Place {
     let mut m = Canvas::new(w, 48, 1);
     // Broken light on the far water.
     for i in 0..w / 64 {
-        for (dx, y, n) in [(8, 12, 16), (40, 20, 8)] {
+        for (dx, y, n) in [(8, 12, 16), (40, 20, 8)]
+            .into_iter()
+            .take(if snow { 0 } else { 2 })
+        {
             m.rect(i * 64 + dx, y, n, 1, 0);
         }
     }
@@ -437,6 +512,9 @@ fn ferry() -> Place {
         );
     }
     mist(&mut m, 912..w, 40);
+    if snow {
+        white(&mut c, &mut m, 0, |x| ground(x) - top, 904..w, false);
+    }
     Place {
         name: "THE FERRY BRIDGE",
         rates: rates(&[(0, FIXED), (5, QUARTER), (7, HALF), (8, MAIN), (14, FIXED)]),
@@ -468,7 +546,7 @@ fn ferry() -> Place {
     }
 }
 
-fn marsh() -> Place {
+fn marsh(snow: bool) -> Place {
     let top = 72;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
@@ -581,6 +659,9 @@ fn marsh() -> Place {
             }
         }
     }
+    if snow {
+        white(&mut c, &mut m, 0, |x| ground(x) - top, 0..0, false);
+    }
     Place {
         name: "THE REEDS",
         rates: rates(&[(0, FIXED), (4, QUARTER), (6, HALF), (9, MAIN), (14, FIXED)]),
@@ -612,7 +693,7 @@ fn marsh() -> Place {
     }
 }
 
-fn halt() -> Place {
+fn halt(snow: bool) -> Place {
     let top = 72;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
@@ -729,6 +810,12 @@ fn halt() -> Place {
     }
     m.rect(835, f - 16, 5, 16, 3);
     m.rect(896, f - 14, 4, 14, 3);
+    if snow {
+        // The rail is kept clear. The shelter's roof starts above the picture.
+        m.rect(192, 0, 96, 3, 0);
+        m.rect(574, 0, 68, 2, 0);
+        white(&mut c, &mut m, 8, |x| ground(x) - top, 0..w, true);
+    }
     Place {
         name: "THE NIGHT HALT",
         rates: rates(&[(0, FIXED), (4, QUARTER), (6, HALF), (9, MAIN), (14, FRONT)]),
@@ -810,7 +897,7 @@ fn train() -> Canvas {
     c
 }
 
-fn orchard() -> Place {
+fn orchard(snow: bool) -> Place {
     let top = 64;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
@@ -856,7 +943,7 @@ fn orchard() -> Place {
         }
     }
     for x in [0, 128, 224, 320, 512, 576, 896, 960] {
-        round_tree(&mut m, x, f, true);
+        round_tree(&mut m, x, f, !snow);
     }
     // A cottage gate with a letter box.
     m.rect(416, f - 30, 4, 30, 3);
@@ -881,6 +968,9 @@ fn orchard() -> Place {
         m.disc(cx, 6 + (noise(i % 5, 1, 41) % 3) as i32, 3, 2);
     }
     m.rect(x + 7, 12, 60, 3, 3);
+    if snow {
+        white(&mut c, &mut m, 0, |x| ground(x) - top, 0..w, true);
+    }
     Place {
         name: "THE ORCHARD",
         rates: rates(&[(0, FIXED), (3, QUARTER), (5, HALF), (8, MAIN), (14, FRONT)]),
@@ -937,7 +1027,7 @@ fn sail(frame: i32) -> Canvas {
 /// Where the sails sit in the far band, in tiles.
 pub const SAIL_AT: (i32, i32) = (17, 2);
 
-fn hill() -> Place {
+fn hill(snow: bool) -> Place {
     let top = 72;
     let w = 1024;
     let mut c = Canvas::new(256, 144, 1);
@@ -1022,6 +1112,9 @@ fn hill() -> Place {
             m.set(x, y, if edge { 3 } else { 2 - (row % 2) as u8 });
         }
     }
+    if snow {
+        white(&mut c, &mut m, 0, |x| ground(x) - top, 0..w, true);
+    }
     Place {
         name: "WINDMILL HILL",
         rates: rates(&[(0, EIGHTH), (9, MAIN), (14, FRONT)]),
@@ -1048,7 +1141,7 @@ fn hill() -> Place {
     }
 }
 
-fn house() -> Place {
+fn house(snow: bool) -> Place {
     let top = 64;
     let w = 768;
     let mut c = Canvas::new(256, 144, 1);
@@ -1124,7 +1217,7 @@ fn house() -> Place {
     for tx in [x + 50, x + 92] {
         m.rect(tx, f - 6, 10, 6, 3);
         m.rect(tx + 1, f - 5, 8, 1, 1);
-        for d in [1, 4, 7] {
+        for d in [1, 4, 7].into_iter().filter(|_| !snow) {
             m.rect(tx + d, f - 10, 2, 2, 0);
             m.rect(tx + d, f - 8, 1, 2, 3);
         }
@@ -1133,6 +1226,9 @@ fn house() -> Place {
     for px in [704, 744] {
         m.rect(px, f - 12, 4, 12, 3);
         m.rect(px - 1, f - 13, 6, 2, 3);
+    }
+    if snow {
+        white(&mut c, &mut m, 0, |x| ground(x) - top, 0..344, false);
     }
     Place {
         name: "THE LAKE HOUSE",
@@ -1211,16 +1307,19 @@ fn title() -> Place {
     }
 }
 
+/// The places in their order, the title, and the places again under snow.
 pub fn all() -> Vec<Place> {
-    vec![
-        ferry(),
-        marsh(),
-        halt(),
-        orchard(),
-        hill(),
-        house(),
-        title(),
-    ]
+    let walk = |snow| {
+        vec![
+            ferry(snow),
+            marsh(snow),
+            halt(snow),
+            orchard(snow),
+            hill(snow),
+            house(snow),
+        ]
+    };
+    [walk(false), vec![title()], walk(true)].concat()
 }
 
 pub struct Packed {
