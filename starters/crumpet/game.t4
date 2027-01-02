@@ -1,0 +1,35 @@
+t4 game 1
+
+# The name on the cartridge, and what the cartridge has inside. What is under
+# keep has to be the same after the power was off.
+name "Crumpet"
+machine gb
+board mbc5 rom 32K save 8K
+  keep best
+
+# The source that includes all others, and the image that is made.
+main src/main.asm
+image build/crumpet.gb
+
+# Pictures. cargo t4 art shows them as the console will.
+art meadow art/meadow.png as background
+art logo art/logo.png as background
+art panel art/panel.png as window
+art letters art/letters.png as letters " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!-*."
+art hedgehog art/hedgehog.png as sprite 24x16
+  mirror
+art toast art/toast.png as sprite 16x8
+art heart art/heart.png as sprite 8x8
+
+# Places in memory that the routes look at.
+value state wState
+value score wScore word
+value best wBest word
+value carried wCarried
+value dropped wDropped
+value left wHedgehog
+value late wLate
+
+route tests/first-toast.route
+route tests/round.route
+route tests/pause.route

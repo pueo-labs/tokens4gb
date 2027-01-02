@@ -3,5 +3,11 @@ name = "rom"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
+# walk.sh and the README call plain `cargo run`. The maker tools are `cargo t4`.
+default-run = "rom"
 
 [dependencies]
+
+# The tests pack many pictures, which takes minutes without this.
+[profile.test]
+opt-level = 1

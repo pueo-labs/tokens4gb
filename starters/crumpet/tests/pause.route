@@ -1,0 +1,15 @@
+t4 route 1
+# Nothing moves in a pause, and the round goes on after it.
+wait 60
+tap start
+until carried = 1 within 250
+tap start
+expect state = 2
+hold right 30
+expect left = 64
+expect picture pause
+tap start
+expect state = 1
+hold right 10
+expect left > 70
+expect late = 0
