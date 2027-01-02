@@ -621,35 +621,27 @@ const CARDS: [(&str, Paint); 24] = [
         }
     }),
     ("stars", |p| {
+        // All four of the figures that wander, since any of them may be the one.
         p.wash(0, 80, 2.95, 2.3);
-        p.stars(81, 46, 66);
-        let pts = [
-            (34, 38),
-            (42, 24),
-            (60, 16),
-            (78, 22),
-            (88, 36),
-            (104, 28),
-            (112, 34),
-            (100, 42),
-        ];
-        for w in pts.windows(2) {
-            p.0.line(w[0], w[1], 1);
+        p.stars(81, 30, 66);
+        for (fig, (x, y)) in FIGURES
+            .iter()
+            .zip([(30, 20), (78, 22), (106, 46), (64, 52)])
+        {
+            let at = |i: usize| (x + fig.0[i].0 * 5 / 9, y + fig.0[i].1 * 5 / 9);
+            for (a, b) in fig.1 {
+                p.0.line(at(*a), at(*b), 1);
+            }
+            for i in 0..fig.0.len() {
+                let (x, y) = at(i);
+                p.0.rect(x - 1, y - 1, 3, 3, 0);
+            }
         }
-        p.0.line(pts[4], pts[0], 1);
-        p.0.line(pts[7], pts[4], 1);
-        for (x, y) in pts {
-            p.0.disc(x, y, 2, 0);
-            p.0.set(x - 3, y, 0);
-            p.0.set(x + 3, y, 0);
-            p.0.set(x, y - 3, 0);
-            p.0.set(x, y + 3, 0);
-        }
-        p.hills(80, 12, 0.0, 3);
-        p.0.poly(&[(8, 62), (34, 48), (38, 55), (12, 68)], 3);
-        p.0.line((12, 63), (34, 51), 1);
-        p.0.thick((20, 62), (12, 80), 3);
-        p.0.thick((22, 62), (30, 80), 3);
+        p.hills(80, 8, 0.0, 3);
+        p.0.poly(&[(4, 66), (30, 52), (34, 59), (8, 72)], 3);
+        p.0.line((8, 67), (30, 55), 1);
+        p.0.thick((16, 66), (8, 80), 3);
+        p.0.thick((18, 66), (26, 80), 3);
     }),
     ("mill", |p| {
         p.wash(0, 80, 2.8, 0.9);
