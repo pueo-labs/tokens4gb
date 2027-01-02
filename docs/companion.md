@@ -17,7 +17,7 @@ About once a second, when no earlier call is still running:
 | Number | Name | Argument | Effect |
 | --- | --- | --- | --- |
 | 0 | follow | none | stay by the walker |
-| 1 | say | line 0 to 43 | show one written line, once a walk |
+| 1 | say | line 0 to 76 | show one written line, once a walk |
 | 2 | lead | neighbour | drift toward something new and wait there |
 | 3 | hum | none | add a voice to the music while the walker sits |
 | 4 | glow | none | brighten for a moment |
@@ -28,11 +28,11 @@ No tool can move the walker, press a button, keep a tune, change a postcard or w
 
 ## Policy
 
-`CompanionRules` in `asm/home/story.asm` is a table read from the top: place, condition, value, tool, argument. The first rule that holds and still has something to do wins. Two rules are read in a frame, so a decision is spread over a few frames and never costs one. The order is the character: resting together comes first, then greeting, then the tune that was just kept compared with last time, then pace, then hints.
+`CompanionRules` in `asm/home/story.asm` is a table read from the top: place, condition, value, tool, argument. The first rule that holds and still has something to do wins. Every other frame has seven units of thought: a rule for another place costs one and a rule that has to be worked out costs three, so a decision is spread over a few frames and never costs one. The order is the character: resting together comes first, then greeting, then one step of its own story, then the tune that was just kept compared with last time, then pace, then hints.
 
 `PolicyChoose` is one jump. Anything that reads the twelve bytes and answers in A and B, or sets carry to be asked again in the next frame, can take its place, and the check behind it does not change.
 
-Each line has a condition that makes it true, not only likely. "You don't stop much, do you?" needs a walker who never sat down tonight and found at most one thing. "This is where I found you" needs the seat where it happened. A habit is asked about only while it does not show here tonight. After "I'll be quiet now" Wick says nothing more at the lake house.
+Each line has a condition that makes it true, not only likely. "You don't stop much, do you?" needs a walker who never sat down tonight and found at most one thing. "This is where I found you" needs the seat where it happened. A habit is asked about only if the last walk showed it, and only while it does not show here tonight. "Nothing from the halt tonight. Yet." is about tonight and says so. After "I'll be quiet now" Wick says nothing more at the lake house.
 
 When the walker dozes off, Wick lands on the shell and keeps the light on.
 

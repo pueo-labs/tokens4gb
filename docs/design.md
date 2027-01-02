@@ -15,9 +15,11 @@ There is no failure, no timer on screen and no score. Small games can be tried a
 | Windmill Hill | Quill, an owl who loses figures, and a kite in the grass | the telescope, the mill at rest, falling lights |
 | The Lake House | Nan | the front door, the long way round, one more minute |
 
-Six more cards are keepsakes for how a walk went: with company, with one place seen completely, with every seat used, with last night's song again, home in a hurry, and with a whole song. They are the reason for a tenth walk.
+Six more cards are keepsakes for how a walk went: with company, with one place seen completely, with every seat used, with any of the last eight songs again, home in a hurry, and with a whole song.
 
-The opening letter and the first conversation teach the whole control set. The middle is free. A signpost among the reeds asks one question: the road passes the Halt and then the orchard, the lane takes them the other way round. Both lead home, and the song follows the order of places in the table either way. The end is the jetty: the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
+Three cards have their own evening and cannot be found before it. From the fifth walk a swan may be beside the ferry bridge, once Pell has denied it three times. From the tenth there is slow post at Quill's letter box. From the fifteenth Moss comes back the whole way, and is home under the step on the twentieth. 27 cards in all.
+
+The opening letter and the first conversation teach the whole control set. The middle is free. A signpost among the reeds asks one question: the road passes the Halt and then the orchard, the lane takes them the other way round. Both lead home, and the song follows the order of places in the table either way. The end is the last seat on the jetty. Standing there is not the end, sitting down is. Then the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
 The replay player sees everything in 7 minutes 20 seconds when it presses A at once, and in 8 minutes 53 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
 
@@ -25,7 +27,9 @@ The replay player sees everything in 7 minutes 20 seconds when it presses A at o
 
 The number of finished walks picks the kind of evening: clear the first time, then rain, small lights, wind with leaves, snow, and a night when stars fall, in turn. Letters, a few greetings and some of Wick's lines follow it. Nan, Pell and the letter box say something else each time. What you did last time is still there: a folded boat reaches the lake house jetty, and a kite that was let up is still up. Moss, a snail on the way to the ferry, is met at the lake house on the second walk and one place further on each walk after that.
 
-What you change stays changed. The lever at the Halt brings a train each time it is pulled, the mill stays hushed once it is hushed, and the telescope, the frogs and the bells each say what went wrong and point to the next try. None of it can be failed and nothing has to be seen.
+Four stories move one step a walk, and only when somebody stops for them: Pell and the swan that is not there, Bram and who made the mitten, Tamsin's cousin in the tunnel, and what Wick did before there was anybody to walk with. Each step is counted in the save, so a step is never skipped and never told twice. From the seventh walk, when the kinds of evening come round again, the greetings about them are new ones. Nan closes the walk with a word about the next evening, which is always true.
+
+What you change stays changed. The lever at the Halt goes over and brings a train each time it is pulled, the mill stays hushed once it is hushed, and the telescope, the frogs and the bells each say what went wrong and point to the next try. None of it can be failed and nothing has to be seen.
 
 Sitting down is an activity. Each seat lifts the turtle onto it, the score thins, and every seven to eleven seconds one small thing happens: a fish, ducks, a far bell, a moth on the nose, a train on the other shore. There are six by the water and six on dry land, and all six come round before one comes back.
 
@@ -33,11 +37,11 @@ Every place can be left the way it was entered: stand at the west edge and keep 
 
 Left alone, the turtle sits down after twenty seconds and is asleep after forty. The air goes darker, fireflies come out if the weather lets them, and now and then a star falls. Any button wakes it, and that press does nothing else. A pressed with nobody near hums the chord over the shell, and Wick answers.
 
-Somebody who has said everything nods from then on.
+Somebody who has said everything nods from then on, with a note in place of a sheet of paper, and no button is shown over them. Words that come up at a seat turn by themselves after twenty seconds without a button, because nobody may be there.
 
 ## Nothing untrue
 
-The neighbours remember, so they can be wrong. Every line is listed in `src/home/truth.rs`: always true, or true only under a condition written there in Rust. A line in neither list fails the tests. A diary watches the picture, the walker and the buttons, and judges each line at the moment it is on the screen. The test plays evenings with made-up pasts that start in any place, and lives of several whole walks on one cartridge. `TRUTH=evenings,lives,walks,first` plays more. Eight choices in the cartridge are turned into lies on purpose, and each has to be caught; `PLANTS=n` tries every nth choice there is.
+The neighbours remember, so they can be wrong. Every line is listed in `src/home/truth.rs`: always true, or true only under a condition written there in Rust. A line in neither list fails the tests. A diary watches the picture, the walker and the buttons, and judges each line at the moment it is on the screen. A sheet that comes up and goes again without words is a fault too. The test plays evenings with made-up pasts that start in any place, and lives of several whole walks on one cartridge. `TRUTH=evenings,lives,walks,first` plays more. Eight choices in the cartridge are turned into lies on purpose, and each has to be caught; `PLANTS=n` tries every nth choice there is.
 
 ## The steps are the instrument
 
@@ -67,7 +71,7 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 **Sound.** Four channels, each with one job: pulse one sings, pulse two answers or plays arpeggios, the wave channel is bass, noise is brushes. Every place has its own score in the same family of chords, and sitting down thins it to two voices. Effects borrow a channel for a moment and give it back. For headphones, the notes of the accompaniment hop from ear to ear and the hats answer from the other side; tune, bass and effects stay in the middle. Voices that play in one ear are written louder, so the one speaker of the machine hears them at their old weight. The score is authored in `src/home/music.rs`; a build fails if any part is not exactly in time.
 
-**Input.** Left and Right walk, and each step is a note. Hold Up to lift it. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, shows the song so far, or saves and rests. The song page names the tune of each place and plays the one it points at, and the finished songs open the same way. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
+**Input.** Left and Right walk, and each step is a note. Hold Up to lift it. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, shows the song so far, or saves and rests. The song page names the tune of each place and plays the one it points at, and the finished songs open the same way. When a second card is found in one place, the card names both tunes, and Left and Right play them. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
 
 **Media.** Cartridge label: the word "Home" upside down in dark water under its upright self. Header title `WALKHOMESONG`, version 0, licensee `HB`.
 
@@ -75,8 +79,8 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 | Resource | Use | Limit |
 | --- | --- | --- |
-| Cartridge ROM | 256 KiB image, 9 switchable banks holding data and the rooms, games and evenings | 512 banks on MBC5 |
-| Fixed bank | 15.0 KiB | 16 KiB |
+| Cartridge ROM | 256 KiB image, 10 switchable banks holding data and the rooms, games and evenings | 512 banks on MBC5 |
+| Fixed bank | 15.5 KiB | 16 KiB |
 | Work RAM | 2.2 KiB for state, plus line tables and buffers | 8 KiB |
 | Battery RAM | two copies of 512 bytes, and the older layout until it is retired | 8 KiB |
 | Background tiles | 135 to 159 for each place | 160 |
@@ -88,4 +92,4 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 The long memory (postcards, songs, habits) and the walk in progress are written together at every new place, at every postcard, and before Nan says that the song is in the book. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so at the first press and starts again. "Save and rest" names the place the walk goes on from, or says that the cartridge did not hold it. "New walk" asks first when a walk is under way.
 
-This is layout 4. It adds what was found and done on the last walk, and on any walk, to the end of layout 3. Layout 3 lies in the same two copies and is read as it is; the first write goes over the older one. A cartridge with layout 2 is read too, and its two copies are left untouched until both new ones have been written and read back.
+This is layout 5. Layout 4 added what was found and done on the last walk, and on any walk, to the end of layout 3. Layout 5 adds the three late cards, a few more things done, and how far the four stories are. Layouts 3 and 4 lie in the same two copies and are read as they are; the first write goes over the older one. A cartridge with layout 2 is read too, and its two copies are left untouched until both new ones have been written and read back.
