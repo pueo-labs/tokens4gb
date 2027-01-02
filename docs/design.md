@@ -17,7 +17,7 @@ There is no failure, no timer on screen and no score. Small games can be tried a
 
 Six more cards are keepsakes for how a walk went: with company, with one place seen completely, with every seat used, with any of the last eight songs again, home in a hurry, and with a whole song.
 
-Three cards have their own evening and cannot be found before it. From the fifth walk a swan may be beside the ferry bridge, once Pell has denied it three times. From the tenth there is slow post at Quill's letter box. From the fifteenth Moss comes back the whole way, and is home under the step on the twentieth. 27 cards in all.
+Three cards have their own evening and cannot be found before it. From the fifth walk a swan may be beside the ferry bridge, once Pell has denied it three times. From the tenth there is slow post at Quill's letter box. From the fifteenth Moss comes back the whole way, and is home under the step on the twentieth. 27 cards in all, and when the last one goes up Nan says so before anything else.
 
 The opening letter and the first conversation teach the whole control set. The middle is free. A signpost among the reeds asks one question: the road passes the Halt and then the orchard, the lane takes them the other way round. Both lead home, and the song follows the order of places in the table either way. The end is the last seat on the jetty. Standing there is not the end, sitting down is. Then the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
@@ -25,11 +25,31 @@ The replay player sees everything in 7 minutes 28 seconds when it presses A at o
 
 ## No two evenings alike
 
-The number of finished walks picks the kind of evening: clear the first time, then rain, small lights, wind with leaves, snow, and a night when stars fall, in turn. Letters, a few greetings and some of Wick's lines follow it. Nan, Pell and the letter box say something else each time. What you did last time is still there: a folded boat reaches the lake house jetty, and a kite that was let up is still up. Moss, a snail on the way to the ferry, is met at the lake house on the second walk and one place further on each walk after that.
+The number of finished walks picks the kind of evening: clear the first time, then rain, small lights, wind with leaves, snow, and a night when stars fall, in turn. Letters, a few greetings and some of Wick's lines follow it. Nan, Pell and the letter box say something else each time. What you did is still there: a boat folded last time reaches the lake house jetty, and a kite that was ever let up is still up. On a snow evening the six places are drawn again in white, with snow on roofs and branches, no apples and no flowers. Moss, a snail on the way to the ferry, is met at the lake house on the second walk and one place further on each walk after that.
 
-Four stories move one step a walk, and only when somebody stops for them: Pell and the swan that is not there, Bram and who made the mitten, Tamsin's cousin in the tunnel, and what Wick did before there was anybody to walk with. Each step is counted in the save, so a step is never skipped and never told twice. From the seventh walk, when the kinds of evening come round again, the greetings about them are new ones. Nan closes the walk with a word about the next evening, which is always true.
+Four stories move one step a walk, and only when somebody stops for them: Pell and the swan that is not there, Bram and who made the mitten, Tamsin's cousin in the tunnel, and what Wick did before there was anybody to walk with. Each step is counted in the save, so a step is never skipped and never told twice.
 
-What you change stays changed. The lever at the Halt goes over and brings a train each time it is pulled, the mill stays hushed once it is hushed, and the telescope, the frogs and the bells each say what went wrong and point to the next try. None of it can be failed and nothing has to be seen.
+All of them end, each on its own evening, and afterwards that friend talks about something else:
+
+| From evening | What happens | What is different after it |
+| --- | --- | --- |
+| 7 | Quill finishes chart ten | |
+| 8 to 10 | nothing yet at the ferry, then a honk in the night; a letter for Wick; knocking under the platform; a spare mitten is begun | |
+| 11 | a goose came, because Pell hinted | the goose stands at the ferry |
+| 12 | Tamsin's cousin came up through the platform | two moles at the Halt, one with a lamp |
+| 13 | the goose checks tickets, and Pell had to get off; Bram has outgrown the mitten | the mitten keeps its place on the bench |
+| 14 | Wick goes up to say no in person, and is back at the lake house; new mittens for Bram | a small bright star stays over the hill |
+| 15, 16 | Quill finds a star that is not lost; the cousin likes the trains from underneath | |
+| 17 | Gran comes to sit in the orchard | Gran knits by the swing |
+| 18 | Quill writes RESERVED under the small star | |
+
+The evenings are the earliest ones. Somebody who passes a friend by hears the same steps later, in the same order. Wick is away for one stretch of one evening, from the telescope to the lake house, and never on any later walk.
+ 
+From the seventh walk, when the kinds of evening come round again, the greetings about them are new ones. Nan closes the walk with a word about the next evening, which is always true.
+
+What you change stays changed. The lever at the Halt goes over and brings a train each time it is pulled, the mill stays hushed once it is hushed, and the telescope, the frogs and the bells each say what went wrong and point to the next try. None of it can be failed and nothing has to be seen. The choir sings four notes at first, five from the third evening, six from the eighth and seven from the fifteenth. A stone skips further when it is let go just as it glints.
+
+Small remarks rest. The cartridge keeps the evening on which each was last said, and leaves it out for five evenings after that. Where something has to be said, as at a door, the one that has rested longest is taken.
 
 Sitting down is an activity. Each seat lifts the turtle onto it, the score thins, and every seven to eleven seconds one small thing happens: a fish, ducks, a far bell, a moth on the nose, a train on the other shore. There are six by the water and six on dry land, and all six come round before one comes back.
 
@@ -41,7 +61,7 @@ Somebody who has said everything nods from then on, with a note in place of a sh
 
 ## Nothing untrue
 
-The neighbours remember, so they can be wrong. Every line is listed in `src/home/truth.rs`: always true, or true only under a condition written there in Rust. A line in neither list fails the tests. A diary watches the picture, the walker and the buttons, and judges each line at the moment it is on the screen. A sheet that comes up and goes again without words is a fault too. The test plays evenings with made-up pasts that start in any place, and lives of several whole walks on one cartridge. `TRUTH=evenings,lives,walks,first` plays more. Eight choices in the cartridge are turned into lies on purpose, and each has to be caught; `PLANTS=n` tries every nth choice there is.
+The neighbours remember, so they can be wrong. Every line is listed in `src/home/truth.rs`: always true, or true only under a condition written there in Rust. A line in neither list fails the tests. A diary watches the picture, the walker and the buttons, and judges each line at the moment it is on the screen. A sheet that comes up and goes again without words is a fault too. So are words that stand on the sheet for a second and that nobody has judged, wherever in the program they come from: the telescope once named a lost figure on an evening when it had been found, and the check had read only the story file. The test plays evenings with made-up pasts that start in any place, and lives of several whole walks on one cartridge. `TRUTH=evenings,lives,walks,first` plays more. Eight choices in the cartridge are turned into lies on purpose, and each has to be caught; `PLANTS=n` tries every nth choice there is.
 
 ## The steps are the instrument
 
@@ -79,11 +99,11 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 | Resource | Use | Limit |
 | --- | --- | --- |
-| Cartridge ROM | 256 KiB image, 10 switchable banks holding data and the rooms, games and evenings | 512 banks on MBC5 |
-| Fixed bank | 15.5 KiB | 16 KiB |
-| Work RAM | 2.2 KiB for state, plus line tables and buffers | 8 KiB |
-| Battery RAM | two copies of 512 bytes, and the older layout until it is retired | 8 KiB |
-| Background tiles | 135 to 159 for each place | 160 |
+| Cartridge ROM | 256 KiB image, 13 switchable banks holding data and the rooms, games and evenings | 512 banks on MBC5 |
+| Fixed bank | 15.8 KiB | 16 KiB |
+| Work RAM | 2.7 KiB with line tables and buffers | 8 KiB |
+| Battery RAM | two copies of 1,024 bytes, and the older layouts until they are retired | 8 KiB |
+| Background tiles | 133 to 160 for each place, bare and under snow | 160 |
 | Objects | 128 tiles, 40 objects, 8 by 16 | hardware |
 | Vertical blank | object copy, one map column, three tiles, palette: ends on line 151 at worst in the replays | line 153 |
 | Frame | no missed frame in either replay, and every line of the picture drawn with its own scroll and shade; the drawing of weather, words and the companion is spread so that none is lost | 60 a second, near enough |
@@ -92,4 +112,4 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 The long memory (postcards, songs, habits) and the walk in progress are written together at every new place, at every postcard, and before Nan says that the song is in the book. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so at the first press and starts again. "Save and rest" names the place the walk goes on from, or says that the cartridge did not hold it. "New walk" asks first when a walk is under way.
 
-This is layout 5. Layout 4 added what was found and done on the last walk, and on any walk, to the end of layout 3. Layout 5 adds the three late cards, a few more things done, and how far the four stories are. Layouts 3 and 4 lie in the same two copies and are read as they are; the first write goes over the older one. A cartridge with layout 2 is read too, and its two copies are left untouched until both new ones have been written and read back.
+This is layout 6. Layout 4 added what was found and done on the last walk, and on any walk, to the end of layout 3. Layout 5 adds the three late cards, a few more things done, and how far the four stories are. Layout 6 adds the evening on which each small line was last said, Quill's story and a few endings, and has two larger copies of its own. Cartridges with layouts 2 to 5 are read, and their copies are left untouched until both new ones have been written and read back.

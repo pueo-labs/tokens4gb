@@ -17,7 +17,7 @@ About once a second, when no earlier call is still running:
 | Number | Name | Argument | Effect |
 | --- | --- | --- | --- |
 | 0 | follow | none | stay by the walker |
-| 1 | say | line 0 to 76 | show one written line, once a walk |
+| 1 | say | line 0 to 98, or 255 for one of the rested lines of the place | show one written line |
 | 2 | lead | neighbour | drift toward something new and wait there |
 | 3 | hum | none | add a voice to the music while the walker sits |
 | 4 | glow | none | brighten for a moment |
@@ -33,6 +33,10 @@ No tool can move the walker, press a button, keep a tune, change a postcard or w
 `PolicyChoose` is one jump. Anything that reads the twelve bytes and answers in A and B, or sets carry to be asked again in the next frame, can take its place, and the check behind it does not change.
 
 Each line has a condition that makes it true, not only likely. "You don't stop much, do you?" needs a walker who never sat down tonight and found at most one thing. "This is where I found you" needs the seat where it happened. A habit is asked about only if the last walk showed it, and only while it does not show here tonight. "Nothing from the halt tonight. Yet." is about tonight and says so. After "I'll be quiet now" Wick says nothing more at the lake house.
+
+A line that was said stays away for five evenings. The evening is kept with the line in the save, and the check refuses it as well, so no rule can bring it back sooner.
+
+Wick has a story that goes on. Somebody up there keeps writing. On the fourteenth evening at the earliest, and only with a walker who has listened so far, Wick goes up from the hill to say no in person, and comes back down at the lake house the same evening. While Wick is up there nothing is said and no tool runs. From then on a small star stays over the hill, and Wick is on every walk as before.
 
 When the walker dozes off, Wick lands on the shell and keeps the light on.
 
