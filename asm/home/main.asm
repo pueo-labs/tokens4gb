@@ -711,6 +711,11 @@ HourTick:
     ld [wHourSource + 1], a
     jp MarkShades
 
+; A = 1 for a world one shade darker. Objects and paper keep their own light.
+Dusk:
+    ld [wDusk], a
+    jp MarkShades
+
 ; ---- everything that moves without the player ------------------------------
 
 WorldFrame:

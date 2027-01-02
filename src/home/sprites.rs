@@ -63,6 +63,10 @@ const NOTE_LIT: [&str; 11] = [
     "..3333..", ".311113.", ".3111113", ".3133113", ".313.313", ".313..3.", "3313....", "31113...",
     "311113..", "31113...", ".333....",
 ];
+/// A breath of sleep.
+const ZED: [&str; 7] = [
+    "3333333.", "3111113.", "3331333.", ".31333..", "3133333.", "3111113.", "3333333.",
+];
 const LEAF: [&str; 5] = ["...33...", "..3223..", ".32213..", "3223....", ".3......"];
 const SPARK: [&str; 5] = ["..3..", ".313.", "31113", ".313.", "..3.."];
 const SPLASH: [&str; 5] = ["3..3..3.", ".3.1.3..", "..3.3...", "3111113.", ".33333.."];
@@ -505,6 +509,7 @@ pub const COMMON: &[(&str, &[&str])] = &[
     ("SPR_MOTH", &MOTH),
     ("SPR_DROP", &DROP),
     ("SPR_FLAKE", &FLAKE),
+    ("SPR_ZED", &ZED),
 ];
 /// A drawing used in two places must have the same spot in both lists.
 pub const PLACES: [&[(&str, &[&str])]; 6] = [
@@ -575,7 +580,7 @@ fn cell(name: &str, rows: &[&str]) -> Canvas {
     let y = 16 - rows.len() as i32;
     let x = (w - rows.iter().map(|r| r.len()).max().unwrap() as i32) / 2;
     // Weather and wings hang in the middle of their cell.
-    let y = if matches!(name, "SPR_MOTH" | "SPR_MOON") {
+    let y = if matches!(name, "SPR_MOTH" | "SPR_MOON" | "SPR_ZED") {
         y / 2
     } else {
         y

@@ -3,6 +3,7 @@ SECTION "Native state", WRAM0
 wSkipLoss: db
 wSwingOn: db
 wSwingLevel: db
+wSwingNext: db           ; its reach from the next pass on
 wSwingPhase: db
 wSwingOff: db            ; signed sideways reach this frame
 wAwards: db
@@ -639,16 +640,13 @@ SwingRide:
     ld [wSwingOn], a
     ld [wHideWalker], a
     ld [wSwingLevel], a
+    ld [wSwingNext], a
     xor a
     ld [wSwingPhase], a
     ld [wGame], a        ; misses
     ld [wGame + 1], a    ; passes without a push
 .ride
-    call WorldFrame
-    ld hl, wSwingPhase
-    ld a, [hl]
-    add 3
-    ld [hl], a
+    call SwingStep
     ldh a, [hNew]
     bit PadB, a
     jr nz, .off
@@ -661,22 +659,18 @@ SwingRide:
     and 127
     cp 48
     jr nc, .miss
-    ld hl, wSwingLevel
+    ld hl, wSwingNext
     inc [hl]
     ld a, SFX_LIGHT
     call SoundEffect
-    ld a, [wSwingLevel]
+    ld a, [wSwingNext]
     cp 6
     jr nz, .ride
     ; Two full swings at the top.
     ld c, 170
 .soar
     push bc
-    call WorldFrame
-    ld hl, wSwingPhase
-    ld a, [hl]
-    add 3
-    ld [hl], a
+    call SwingStep
     pop bc
     dec c
     jr nz, .soar
@@ -685,7 +679,7 @@ SwingRide:
 .miss
     ld a, SFX_CREAK
     call SoundEffect
-    ld hl, wSwingLevel
+    ld hl, wSwingNext
     dec [hl]
     jr nz, .ride
 .off
@@ -703,13 +697,46 @@ SwingRide:
     jr c, .ride
     jr .off
 .down
+    ; It runs down by itself, a little less each time past the bottom, and
+    ; the walker climbs off when it hangs still.
+    ld hl, wSwingNext
+    ld a, [hl]
+    sub 2
+    jr nc, .less
     xor a
+.less
+    ld [hl], a
+.pass
+    call SwingStep
+    jr nz, .pass
+    ld a, [wSwingLevel]
+    and a
+    jr nz, .down
     ld [wSwingOn], a
     ld [wSwingLevel], a
     ld [wSwingOff], a
     ld [wHideWalker], a
     ld a, SPR_STAND
     ld [wPoseFrame], a
+    ret
+
+; One frame of the swing. Its reach only changes as it passes the bottom,
+; where every reach is the same place, so it never jumps. Zero set then.
+SwingStep:
+    call WorldFrame
+    ld hl, wSwingPhase
+    ld a, [hl]
+    add 3
+    ld [hl], a
+    and 127
+    cp 3
+    jr c, .bottom
+    or 1
+    ret
+.bottom
+    ld a, [wSwingNext]
+    ld [wSwingLevel], a
+    xor a
     ret
 
 ; ---- the telescope ------------------------------------------------------------
@@ -1259,11 +1286,6 @@ StepSeen:
     ld [hl], F_SCREEN | F_MIRROR
     jp SpawnEffect
 
-; A = 1 for a world one shade darker. Objects and paper keep their own light.
-Dusk:
-    ld [wDusk], a
-    jp MarkShades
-
 ; In the second verse one lantern lifts off the water every bar.
 LanternsRise:
     ld a, [wGame + 1]    ; lanterns already up
@@ -1393,6 +1415,8 @@ SameSong:
 
 ; Nan answers what was actually played. Then the walk goes into memory.
 FinaleWords:
+    ld hl, NanSpeaks
+    call SubScript
     call SameSong
     ld hl, NanSame
     jr z, .say
@@ -1406,17 +1430,14 @@ FinaleWords:
     ld hl, NanGaps
 .say
     call SubScript
-    ; Steps sung high were in the song too. She noticed.
-    ld hl, wLifts
-    ld b, 12
-    xor a
-.feet
-    or [hl]
-    inc hl
-    dec b
-    jr nz, .feet
-    and a
+    ; Steps sung high were in the song too. She says how much of it they were.
+    call StepsSung
     ld hl, NanFeet
+    cp SUNG_ALL
+    jr nc, .feet
+    ld hl, NanFeetSome
+.feet
+    and a
     call nz, SubScript
     ld hl, NanBoth
     ld a, [wMet]
@@ -1429,19 +1450,87 @@ FinaleWords:
     ld hl, NanAlone
 .both
     call SubScript
+    ; Everything is written down before she says that it is.
     call Awards
     call WalkRecord
+    call NewAwards
+    xor a
+    ld [wUnderway], a
+    call SaveStore
+    ld hl, ScriptHeld
+    ld a, [wSaveState]
+    cp 2
+    jr nz, .end
+    call TunesKept
+    ld hl, ScriptEndQuiet
+    and a
+    jr z, .end
     ld hl, ScriptEnd
+.end
     call SubScript
     call PaperClose
     call GiveAwards
     call EndPage
-    xor a
-    ld [wUnderway], a
-    call SaveStore
     call FadeOut
     ld a, $ff
     ld [wOver], a
+    ret
+
+; Returns A = eighths of the song that were sung high, of 96.
+DEF SUNG_ALL EQU 72      ; "all the way through" means three quarters
+StepsSung:
+    ld hl, wLifts
+    ld bc, 12 << 8       ; B = bytes, C = sum
+.byte
+    ld a, [hli]
+.bit
+    srl a
+    jr nc, .clear
+    inc c
+.clear
+    and a
+    jr nz, .bit
+    dec b
+    jr nz, .byte
+    ld a, c
+    ret
+
+; Keep only the keepsakes the album lacks, and put those in.
+NewAwards:
+    ld e, CARD_COUNT - 1
+.each
+    ld hl, wAwards
+    ld a, e
+    sub 18
+    push de
+    push af
+    ld a, e
+    ld hl, wAlbum
+    call BitTest
+    pop bc
+    ld a, b
+    ld hl, wAwards
+    jr z, .new
+    call BitAt           ; known already
+    ld a, b
+    cpl
+    and [hl]
+    ld [hl], a
+    jr .next
+.new
+    call BitTest
+    jr z, .next
+    pop de
+    push de
+    ld a, e
+    ld hl, wAlbum
+    call BitSet
+.next
+    pop de
+    dec e
+    ld a, e
+    cp 17
+    jr nz, .each
     ret
 
 ; Decide the six keepsakes from what happened, before memory is updated.
@@ -1468,25 +1557,23 @@ Awards:
     ld a, e
     cp 5
     jr nz, .place
-    ; five seats: moon, lights, mitten or its bench, meteors, minute
-    ld hl, wSat
-    ld d, 1
-    ld c, 6
+    ; the five seats themselves, not the ground beside them
+    ld e, 0
 .seat
-    ld a, c
-    cp 3                 ; the orchard has no seat
-    ld a, [hli]
-    jr z, .skip
-    cp 3
-    jr nc, .skip
-    ld d, 0
-.skip
-    dec c
+    ld a, e
+    cp P_ORCHARD         ; has none
+    jr z, .sat
+    add FL_SEATED
+    call FlagTest
+    jr z, .stood
+.sat
+    inc e
+    ld a, e
+    cp 6
     jr nz, .seat
-    ld a, d
-    and a
     ld b, 4
-    call nz, .give
+    call .give
+.stood
     call SameSong
     ld b, 8
     call z, .give
@@ -1495,8 +1582,21 @@ Awards:
     jr nz, .slow
     ld a, [wSeconds]
     cp 180
+    jr nc, .slow
+    ld hl, wHurried      ; quick, and by running: twelve seconds of it
+    ld b, 6
+    xor a
+.ran
+    add [hl]
+    jr c, .raced
+    inc hl
+    dec b
+    jr nz, .ran
+    cp 12
+    jr c, .slow
+.raced
     ld b, 16
-    call c, .give
+    call .give
 .slow
     call TunesKept
     cp 6
@@ -1508,7 +1608,7 @@ Awards:
     ld [wAwards], a
     ret
 
-; Show each keepsake the album does not hold yet.
+; Show each new keepsake. The album holds them already.
 GiveAwards:
     ld c, 18
 .each
@@ -1516,12 +1616,6 @@ GiveAwards:
     srl a
     ld [wAwards], a
     jr nc, .next
-    push bc
-    ld a, c
-    ld hl, wAlbum
-    call BitTest
-    pop bc
-    jr nz, .next
     push bc
     ld a, c
     call CardFound
@@ -1576,6 +1670,30 @@ WalkRecord:
 .tied
     ld a, c
     ld [wDeeds], a
+    ld hl, wCards
+    ld de, wLastCards
+    ld b, 3
+    call .byte
+    ld hl, wFlags
+    ld de, wLastFlags
+    ld b, 5
+    call .byte
+    ld hl, wFlags
+    ld de, wEverFlags
+    ld b, 5
+.ever
+    ld a, [de]
+    or [hl]
+    ld [de], a
+    inc de
+    inc hl
+    dec b
+    jr nz, .ever
+    ld a, [wMet]
+    cp 3                 ; an old friend
+    jr nc, .met
+    ld [wOrigin], a
+.met
     ld hl, wKept
     ld de, wSongs
     call .six

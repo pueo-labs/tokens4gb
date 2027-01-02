@@ -132,6 +132,7 @@ WalkerTick:
     ld e, a
     ld a, [wFarX + 1]
     sbc h
+    jp c, .posed         ; a step aside for somebody led past that point
     jr nz, .turned
     ld a, e
     cp 96
@@ -323,6 +324,10 @@ PoseFrame:
     ld [wPoseFrame], a
     ret
 .sit
+    ld b, SPR_BLINK
+    ld a, [wSleep]
+    dec a
+    jr z, .set
     ld b, SPR_SIT
     ldh a, [hFrame]
     cp 236

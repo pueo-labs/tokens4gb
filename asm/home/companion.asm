@@ -32,11 +32,11 @@ DEF C_OTHER EQU 3        ; kept a different one
 DEF C_HURRY EQU 4        ; hurried here for more than n seconds
 DEF C_SLOWED EQU 5       ; hurried here last walk, not this one
 DEF C_SAT EQU 6          ; sat here at least n seconds
-DEF C_SAT_AGAIN EQU 7    ; sat here on both walks
+DEF C_SEAT_HAD EQU 7     ; in the seat here, and card n came from it last walk
 DEF C_SAT_NEW EQU 8      ; never stopped here last time
 DEF C_TURNED EQU 9       ; turned back here
 DEF C_ALL EQU 10         ; found everything here tonight
-DEF C_HABIT EQU 11       ; kept one tune here at least n times, ever
+DEF C_ALWAYS_KEPT EQU 11 ; kept this tune on every walk, at least n of them
 DEF C_MET EQU 12         ; how Wick joined: 1 by sitting, 2 by catching up
 DEF C_IGNORED EQU 13     ; leads not followed on this walk
 DEF C_STILL EQU 14       ; no input for n quarter seconds
@@ -52,6 +52,12 @@ DEF C_ARRIVED EQU 23     ; less than n seconds in this place
 DEF C_KEPT EQU 24        ; kept a tune here tonight
 DEF C_RESTING EQU 25     ; seated now, for at least n seconds
 DEF C_NIGHT EQU 26       ; the kind of evening is n
+DEF C_BEGAN EQU 27       ; in the seat here, and this is how Wick first joined
+DEF C_POSTED EQU 28      ; an old friend, and card n is in the album
+DEF C_RUSHED EQU 29      ; never sat tonight, and found n cards at most
+DEF C_MITTEN EQU 30      ; carries it: 1 knowing whose it is, 0 not
+DEF C_RACING EQU 31      ; hurrying now, and for n seconds here
+DEF C_FELL EQU 32        ; a star fell just now
 
 DEF FACT_SITTER EQU 0
 DEF FACT_RUNNER EQU 1
@@ -373,6 +379,9 @@ PolicyRules:
     cp T_SAY
     jr nz, .fits
     ; Lines are said once a walk, and not past the allowance.
+    ld a, [wSleep]       ; nobody talks over a sleeping turtle
+    dec a
+    jr z, .skip
     ld a, [wObsWords]
     and a
     jr z, .skip
@@ -434,10 +443,11 @@ Condition:
     ld c, a              ; BC = place, for the per-place lists
     jp hl
 Conditions:
-    dw Yes, IsFirst, IsSame, IsOther, IsHurry, IsSlowed, IsSat, IsSatAgain
-    dw IsSatNew, IsTurned, IsAll, IsHabit, IsMet, IsIgnored, IsStill, IsFlag
+    dw Yes, IsFirst, IsSame, IsOther, IsHurry, IsSlowed, IsSat, IsSeatHad
+    dw IsSatNew, IsTurned, IsAll, IsAlways, IsMet, IsIgnored, IsStill, IsFlag
     dw IsMissed, IsSkipped, IsSeated, IsLeadable, IsLoner, IsWalks, IsNoted
-    dw IsArrived, IsKept, IsResting, IsNight
+    dw IsArrived, IsKept, IsResting, IsNight, IsBegan, IsPosted, IsRushed, IsMitten
+    dw IsRacing, IsFell
 Yes:
     or 1
     ret
@@ -496,13 +506,107 @@ IsSat:
     add hl, bc
     ld a, [hl]
     jr AtLeast
-IsSatAgain:
-    ld hl, wLastSat
-    add hl, bc
-    ld a, [hl]
+; On the seat of this place itself, not just on the ground near it.
+InSeat:
+    ld a, [wPose]
+    cp POSE_SIT
+    jr nz, .no
+    ld a, [wSeat]
+    and a
+    ret
+.no
+    xor a
+    ret
+IsSeatHad:
+    call InSeat
+    ret z
+    ld a, d
+    ld hl, wLastCards
+    jp BitTest
+IsBegan:
+    call InSeat
+    ret z
+    ld a, [wOrigin]
     cp d
-    jr c, No
-    jr IsSat
+    jp z, Yes
+    jp No
+IsPosted:
+    ld a, [wMet]
+    cp 3
+    jp nz, No
+    ld a, d
+    ld hl, wAlbum
+    jp BitTest
+; How many cards tonight? Counts down from one more than is allowed.
+IsRushed:
+    ld a, [wMet]
+    cp 2
+    jp nz, No
+    ld hl, wSat
+    ld b, 6
+    xor a
+.sat
+    or [hl]
+    inc hl
+    dec b
+    jr nz, .sat
+    and a
+    jp nz, No
+    inc d
+    ld hl, wCards
+    ld b, 3
+.byte
+    ld a, [hli]
+.bit
+    srl a
+    jr nc, .clear
+    dec d
+    jp z, No
+.clear
+    and a
+    jr nz, .bit
+    dec b
+    jr nz, .byte
+    jp Yes
+; Whose mitten? Known from tonight, or from any walk before.
+IsMitten:
+    ld a, FL_MITTEN
+    call FlagTest
+    ret z
+    push de
+    ld a, FL_BRAM
+    call FlagTest
+    jr nz, .known
+    ld hl, wEverFlags
+    ld a, FL_BRAM
+    call BitTest
+    jr nz, .known
+    ld hl, wEverFlags
+    ld a, FL_RETURNED
+    call BitTest
+    jr nz, .known
+    ld a, CARD_PAIR
+    ld hl, wAlbum
+    call BitTest
+    jr nz, .known
+    pop de
+    ld a, d
+    xor 1
+    ret
+.known
+    pop de
+    ld a, d
+    and a
+    ret
+IsRacing:
+    ld a, [wPose]
+    cp POSE_HURRY
+    jp nz, No
+    jp IsHurry
+IsFell:
+    ld a, [wStarAge]
+    and a
+    ret
 IsSatNew:
     ld a, [wObsWalks]
     and a
@@ -511,8 +615,8 @@ IsSatNew:
     add hl, bc
     ld a, [hl]
     and a
-    jr nz, No
-    jr IsSat
+    jp nz, No
+    jp IsSat
 IsTurned:
     ld hl, wTurned
     add hl, bc
@@ -522,9 +626,9 @@ IsTurned:
 IsAll:
     ld a, [wObsFound]
     cp 7
-    jr z, Yes
-    jr No
-IsHabit:
+    jp z, Yes
+    jp No
+IsAlways:
     ld a, [wObsKept]
     and a
     ret z
@@ -537,7 +641,9 @@ IsHabit:
     add hl, bc
     add hl, bc
     add hl, bc
-    ld a, [hl]
+    ld a, [wObsWalks]
+    cp [hl]
+    jp nz, No
     jp AtLeast
 IsMet:
     ld a, [wMet]
@@ -565,8 +671,10 @@ IsSkipped:
     ld a, [wObsWalks]
     and a
     ret z
+    ld a, [wObsKept]
+    ld b, a
     ld a, [wObsLastKept]
-    and a
+    or b
     jp z, Yes
     jp No
 IsSeated:
@@ -596,7 +704,18 @@ IsLoner:
 IsWalks:
     ld a, [wObsWalks]
     jp AtLeast
+; A habit, unless it is plain to see here tonight already.
 IsNoted:
+    ld a, d
+    and a                ; FACT_SITTER
+    ld hl, wSat
+    jr z, .tonight
+    ld hl, wHurried
+.tonight
+    add hl, bc
+    ld a, [hl]
+    and a
+    jp nz, No
     ld a, d
     ld hl, wFacts
     jp BitTest
@@ -715,6 +834,10 @@ ToolRun:
     ld hl, wWickWords
     dec [hl]
     ld a, [wWickArg]
+    cp LINE_QUIET
+    jr nz, .more
+    ld [hl], 0           ; a light that says it will be quiet is quiet
+.more
     push af
     ld hl, wSaid
     call BitSet
@@ -804,6 +927,10 @@ CompanionSettle:
     ld a, [wWickTool]
     cp T_LEAD
     jr nz, .done
+    call CompanionWatch  ; there at the very last moment is there
+    ld a, [wWickTool]
+    and a
+    ret z
     ld hl, wEverIgnored
     call Bump
     ld hl, wIgnored

@@ -34,11 +34,18 @@ wSeconds: dw             ; time walked
 wWalkOld:                ; layout 2 ended here. Later fields only follow.
 wSongLifts: ds 8 * 12    ; the steps that go with each of the eight songs
 wDeeds: db               ; last time: bit 0 a boat folded, bit 1 a kite let up
+wWalk3:                  ; layout 3 ended here
+; What may be said about other evenings. Nothing is claimed without one of these.
+wLastCards: ds 3         ; postcards found on the previous walk
+wLastFlags: ds 5         ; its story flags
+wEverFlags: ds 5         ; and those of every walk finished
+wOrigin: db              ; how Wick first joined: 1 by sitting, 2 by catching up
 wKeepEnd:
 DEF KEEP_SIZE EQU wKeepEnd - wKeep
-DEF OLD_SIZE EQU wWalkOld - wKeep
-ASSERT KEEP_SIZE + 6 <= 512 && OLD_SIZE == 156
-DEF LAYOUT EQU 3
+DEF SIZE_3 EQU wWalk3 - wKeep
+DEF SIZE_2 EQU wWalkOld - wKeep
+ASSERT KEEP_SIZE + 6 <= 512 && SIZE_3 == 253 && SIZE_2 == 156
+DEF LAYOUT EQU 4
 wSaveTurn: db            ; sequence of the newest copy
 wSaveState: db           ; 0 fresh cartridge, 1 loaded, 2 written and read back, 3 failed, 4 damaged
 
@@ -96,10 +103,6 @@ NewCheck:
     ld a, LAYOUT
     ld bc, KEEP_SIZE
     jr CopyCheck
-OldCheck:
-    ld a, 2
-    ld bc, OLD_SIZE
-    jr CopyCheck
 
 ; B, C = sequences of two good copies, A and B. Carry when B is the newer.
 Newer:
@@ -110,75 +113,101 @@ Newer:
     ccf
     ret
 
+; Every layout there has been, the newest first: where its two copies are,
+; its version and its size. The third and the fourth share their places. That
+; is safe, because a write always goes to the older copy and never touches the
+; other, whichever layout that one has.
+MACRO layout ; first copy, second copy, version, bytes
+    dw \1, \2
+    db \3
+    dw \4
+ENDM
+Layouts:
+    layout sCopyA, sCopyB, LAYOUT, KEEP_SIZE
+    layout sCopyA, sCopyB, 3, SIZE_3
+    layout sOldA, sOldB, 2, SIZE_2
+    dw 0
+
 SaveLoad:
     ld a, $0a
     ld [RamGate], a
     xor a
     ld [RamBank], a
-    ld hl, sCopyA
-    call NewCheck
-    jr nz, .notA
-    push bc
-    ld hl, sCopyB
-    call NewCheck
-    pop de
-    ld hl, sCopyA
-    jr nz, .useE
-    ld b, e
+    ld hl, Layouts
+.layout
+    ld de, wTemp
+    ld a, [hl]
+    inc hl
+    or [hl]
+    dec hl
+    jr z, .none
+    ld b, 7
+.row
+    ld a, [hli]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .row
+    push hl
+    ld hl, wTemp
+    call .check
+    ld a, c
+    ld [wTemp + 7], a
+    jr nz, .second
+    ld hl, wTemp + 2
+    call .check
+    jr nz, .first
+    ld a, [wTemp + 7]
+    ld b, a
     call Newer
-    jr nc, .useE
-    ld hl, sCopyB
-    jr .useC
-.useE
-    ld c, e
-.useC
-    ld de, KEEP_SIZE
-    jr .use
-.notA
-    ld hl, sCopyB
-    call NewCheck
-    ld hl, sCopyB
-    jr z, .useC
-    ; A cartridge from before the third layout. What it lacks stays zero.
-    ld hl, sOldA
-    call OldCheck
-    jr nz, .notOldA
-    push bc
-    ld hl, sOldB
-    call OldCheck
-    pop de
-    ld hl, sOldA
-    jr nz, .oldE
-    ld b, e
-    call Newer
-    jr nc, .oldE
-    ld hl, sOldB
-    jr .oldC
-.oldE
-    ld c, e
-.oldC
-    ld de, OLD_SIZE
-    jr .use
-.notOldA
-    ld hl, sOldB
-    call OldCheck
-    ld hl, sOldB
-    jr z, .oldC
-    ; No good copy. Was there ever one?
-    ld hl, sCopyA + 1
-    ld b, LAYOUT
+    jr c, .other
+.first
+    ld a, [wTemp + 7]
+    ld c, a
+    ld hl, wTemp
+    jr .found
+.second
+    ld hl, wTemp + 2
+    call .check
+    jr z, .other
+    ; Nothing good. Was there ever one?
+    ld hl, wTemp
     call .ours
-    ld hl, sCopyB + 1
+    ld hl, wTemp + 2
     call nz, .ours
-    ld b, 2
-    ld hl, sOldA + 1
-    call nz, .ours
-    ld hl, sOldB + 1
-    call nz, .ours
-    jr nz, .shut
+    jr nz, .never
     ld a, 4
     ld [wSaveState], a
-    jr .shut
+.never
+    pop hl
+    jr .layout
+.none
+    xor a
+    ld [RamGate], a
+    ret
+.other
+    ld hl, wTemp + 2
+.found
+    pop de
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ld a, [wTemp + 5]
+    ld e, a
+    ld a, [wTemp + 6]
+    ld d, a
+    jr .use
+; HL = address of a copy's address. Checks it with the row in wTemp.
+.check
+    ld a, [wTemp + 5]
+    ld c, a
+    ld a, [wTemp + 6]
+    ld b, a
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    ld a, [wTemp + 4]
+    jp CopyCheck
 ; HL = copy, C = sequence, DE = bytes
 .use
     ld a, c
@@ -198,16 +227,19 @@ SaveLoad:
     jr nz, .copy
     ld a, 1
     ld [wSaveState], a
-.shut
     xor a
     ld [RamGate], a
     ret
 .ours
     ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    inc hl
+    ld a, [hli]
     cp "H"
     ret nz
-    ld a, [hl]
-    cp b
+    ld a, [wTemp + 4]
+    cp [hl]
     ret
 
 ; Write the older copy, then read it back.

@@ -720,23 +720,7 @@ AlbumHint:
 .keepsake
     sub 12
 .show
-    ld hl, AlbumHints
-    call WordAt
-    ld d, h
-    ld e, l
-    ld hl, MapBack + 32 * 5 + 1
-    ld b, 3
-.line
-    push hl
-    call PrintLine
-    pop hl
-    push de
-    ld de, 64
-    add hl, de
-    pop de
-    dec b
-    jr nz, .line
-    ret
+    jp HintWords
 
 ; "No 7 of 24" along the bottom.
 AlbumCount:
@@ -771,7 +755,7 @@ TextQuiet: db "quiet", 0
 TextAhead: db "...", 0
 TextKeys: db "A Hear it  B Back", 0
 TextKeysBook: db "A Hear B Back < >", 0
-TextKept: db "All kept. Next time", 10, "you walk on from", 10
+TextKept: db "All kept. You walk", 10, "on next time from", 10
 TextOf: db " of 24 ", 0
 TextBack: db "B Back", 0
 

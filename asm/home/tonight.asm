@@ -16,6 +16,12 @@ wWeatherTime: dw         ; lines fallen
 wIdleWait: db            ; quarters of a beat until something happens
 wIdlePtr: dw             ; the event under way, high byte 0 for none
 wIdleBag: db             ; events already seen, a bit each
+wStarAge: db             ; seconds left in which a fallen star is news
+wIdle: db                ; seconds with nothing pressed, up to 255
+wSleep: db               ; 0 awake, 1 asleep, 2 sat down by itself
+wHello: db               ; frames until A with nobody near is answered again
+wEdge: db                ; frames spent pushing at the west edge
+wFromEast: db            ; 1 when the next place is entered backwards
 
 SECTION "Weather", ROM0
 ; The evening follows the number of walks, so no two in a row are alike.
@@ -273,6 +279,8 @@ StarFalls:
     ld a, [wFlat]
     and a
     ret nz
+    ld a, 4
+    ld [wStarAge], a
     jp FallingStar
 
 FallingStar:
@@ -349,6 +357,99 @@ Tonight:
 .boat
     ld a, FL_BOAT_IN
     jp FlagSet
+
+; ---- left alone --------------------------------------------------------------
+
+; Once a second in the walk. A turtle that nobody steers sits down, dozes off,
+; and the evening goes on without it: the air darkens, small lights come out of
+; the grass, and later a star falls now and then. Any button wakes it.
+DEF DOZE_SIT EQU 20
+DEF DOZE_SLEEP EQU 40
+DEF DOZE_DUSK EQU 64
+DEF DOZE_LIGHTS EQU 90
+DEF DOZE_STARS EQU 130
+DozeSecond:
+    ld hl, wIdle
+    ld a, [hl]
+    inc a
+    jr z, .late
+    ld [hl], a
+    cp DOZE_SIT
+    jr z, .sit
+    cp DOZE_SLEEP
+    jr z, .sleep
+    cp DOZE_DUSK
+    jr z, .dusk
+    cp DOZE_LIGHTS
+    jr z, .lights
+    cp DOZE_STARS
+    jr c, .breath
+.late
+    ; A star about every half minute.
+    call Random
+    cp 9
+    jr nc, .breath
+    call FallingStar
+.breath
+    ld a, [wSleep]
+    dec a
+    ret nz
+    ld a, [wIdle]
+    and 3
+    ret nz
+    ld hl, wTemp         ; a small z, every four seconds
+    ld a, SPR_ZED + 1
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld a, [wX]
+    add 10
+    ld [hli], a
+    ld a, [wX + 1]
+    adc 0
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, [wLift]
+    ld b, a
+    ld a, [wY]
+    sub 28
+    sub b
+    ld [hli], a
+    ld a, 2
+    ld [hli], a
+    ld a, -4
+    ld [hli], a
+    xor a
+    ld [hli], a
+    ld a, 36
+    ld [hli], a
+    ld [hl], 0
+    jp SpawnEffect
+.sit
+    ld a, [wPose]
+    cp POSE_SIT
+    ret z
+    ld a, 2
+    ld [wSleep], a
+    ld a, POSE_SIT
+    jp SetPose
+.sleep
+    ld a, 1
+    ld [wSleep], a
+    ld a, FL_SLEPT
+    jp FlagSet
+.dusk
+    ld a, 1
+    jp Dusk
+.lights
+    ld a, [wWeather]
+    and a
+    ret nz
+    ld a, W_LIGHTS
+    ld [wWeather], a
+    ret
 
 ; ---- sitting still ------------------------------------------------------------
 

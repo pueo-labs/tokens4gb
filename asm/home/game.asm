@@ -9,7 +9,6 @@ wGateDone: db
 wSitDone: db             ; a bit for each neighbour whose seat has been used
 wOver: db
 wCardNow: db
-wCardNew: db
 wTicks: dw
 wPage: db
 wBackX: dw
@@ -75,6 +74,18 @@ Walk:
     ld a, [wOver]
     and a
     jr nz, .over
+    call WestEdge
+    jr nc, .onward
+    xor a
+    ldh [hCount], a
+    call CaptionDrop
+    call FadeOut
+    call PlaceBefore
+    ld [wAtPlace], a
+    ld a, 1
+    ld [wFromEast], a
+    jr Walk
+.onward
     ; the east edge leads on
     ld a, [wScene]
     cp P_HOUSE
@@ -101,6 +112,50 @@ Walk:
     xor a
     ldh [hCount], a
     ret
+
+; Every place can be walked back out of: push at the west edge for a moment.
+; Carry set when it is time to go.
+WestEdge:
+    ld a, [wScene]
+    and a
+    ret z                ; the ferry is where the path begins
+    ld hl, wEdge
+    ld a, [wX + 1]
+    and a
+    jr nz, .away
+    ld a, [wX]
+    cp 16
+    jr nc, .away
+    ldh a, [hHeld]
+    and 1 << PadLeft     ; clears carry too
+    jr z, .away
+    inc [hl]
+    ld a, [hl]
+    cp 20
+    ccf
+    ret nc
+.away
+    ld [hl], 0
+    ret
+
+; The one before it, on the same road. Returns A.
+PlaceBefore:
+    ld a, FL_LANE
+    call FlagTest
+    ld hl, .road
+    jr z, .next
+    ld hl, .lane
+.next
+    ld a, [wAtPlace]
+    add l
+    ld l, a
+    jr nc, .near
+    inc h
+.near
+    ld a, [hl]
+    ret
+.road: db P_FERRY, P_FERRY, P_REEDS, P_HALT, P_ORCHARD, P_HILL
+.lane: db P_FERRY, P_FERRY, P_ORCHARD, P_REEDS, P_HALT, P_HILL
 
 ; The next place on the way. The sign among the reeds may put the orchard first.
 NextPlace:
@@ -233,18 +288,40 @@ EnterPlace:
     ld [wFarX], a
     ld a, h
     ld [wFarX + 1], a
+    ld a, [wFromEast]
+    and a
+    jr z, .west
+    ld a, $20
+    ld [wFace], a
+    ld a, [wPlaceWidth]
+    sub 30
+    ld l, a
+    ld [wFarX], a
+    ld a, [wPlaceWidth + 1]
+    sbc 0
+    ld h, a
+    ld [wFarX + 1], a
+.west
     call PlaceWalker
     call CompanionArrive
     xor a
     ld [wPlaceSeconds], a
     ld [wSecond], a
-    ld [wGateDone], a
     ld [wSitDone], a
+    ld [wIdle], a
+    ld [wSleep], a
+    ld [wEdge], a
+    ld [wStarAge], a
     ld [wStill], a
     ld [wFrozen], a
     call SoundSeat
     xor a
     call SoundHum
+    ; Nothing waits at a gate for somebody who comes from behind it.
+    ld hl, wFromEast
+    ld a, [hl]
+    ld [wGateDone], a
+    ld [hl], 0
     far_call Tonight
     call SaveStore
     pop af
@@ -275,6 +352,11 @@ EnterPlace:
     jp FadeIn
 
 PlayTick:
+    call Waking
+    ld hl, wHello
+    ld a, [hl]
+    and a
+    call nz, HelloTick
     ldh a, [hNew]
     bit PadStart, a
     jr z, .walk
@@ -326,10 +408,72 @@ PlayTick:
 .open
     ld a, [wTrainOn]
     and a
-    ret z
+    jr z, Hello
     ld hl, ScriptWave
     call SpeakHere
     jp RunScript
+
+; A with nobody near. The turtle hums the note the music is on, the water
+; listens, and a light that is there answers a moment later.
+Hello:
+    ld hl, wHello
+    ld a, [hl]
+    and a
+    ret nz
+    ld [hl], 50
+    call StepNote
+    ld a, [wVoices + N_SIZE + N_NOTE]
+    and a
+    jr z, .still
+    add 12
+    cp 72
+    jr c, .sing
+    sub 12
+.sing
+    ld [wStep], a
+.still
+    ld a, [wWater]
+    and a
+    ret z
+    ld hl, wRipple
+    ld a, [hl]
+    and a
+    ret nz
+    inc [hl]
+    ret
+HelloTick:
+    dec [hl]
+    ld a, [hl]
+    cp 24
+    ret nz
+    ld a, [wWick]
+    and a
+    ret z
+    ld a, [wWickHome]
+    and a
+    ret nz
+    ld a, 40
+    ld [wWickGlow], a
+    ld a, SFX_TWINKLE
+    jp SoundEffect
+
+; Any button ends a doze. The press that wakes the turtle does nothing else.
+Waking:
+    ldh a, [hHeld]
+    and a
+    ret z
+    xor a
+    ld [wIdle], a
+    ld hl, wSleep
+    cp [hl]
+    ret z
+    ld [hl], a
+    ldh [hNew], a
+    ld a, [wDusk]
+    and a
+    ret z
+    xor a
+    jp Dusk
 
 ; A = neighbour plus one. Returns HL = script, and points wSpeakX at it.
 ActorScript:
@@ -443,6 +587,13 @@ SecondTick:
 .counted
     ld hl, wPlaceSeconds
     call Bump
+    ld hl, wStarAge
+    ld a, [hl]
+    and a
+    jr z, .old
+    dec [hl]
+.old
+    far_call DozeSecond
     ld a, [wScene]
     ld e, a
     ld d, 0
@@ -460,9 +611,19 @@ SecondTick:
     ld a, [wPose]
     cp POSE_SIT
     ret nz
+    ld a, [wSleep]
+    and a
+    ret nz               ; but not to somebody who nodded off in it
     ld a, [wSitTime]
     cp 150
     ret c
+    ld a, [wSeat]
+    and a
+    jr z, .ground
+    ld a, [wScene]
+    add FL_SEATED
+    call FlagSet
+.ground
     ld a, [wActorCount]
     and a
     ret z
@@ -699,7 +860,7 @@ FlatScreen:
 CardWords:
     ldh a, [hBank]
     push af
-    ld a, BANK("Story")
+    ld a, BANK(CardTexts)
     call SetBank
     ld a, [wCardNow]
     ld e, a
@@ -725,18 +886,37 @@ CardWords:
     pop af
     jp SetBank
 
+; A = place, or keepsake. Three spread lines about a card still out there.
+HintWords:
+    add a
+    ld e, a
+    ld d, 0
+    ldh a, [hBank]
+    push af
+    ld a, BANK(AlbumHints)
+    call SetBank
+    ld hl, AlbumHints
+    add hl, de
+    ld a, [hli]
+    ld d, [hl]
+    ld e, a
+    ld hl, MapBack + 32 * 5 + 1
+    ld b, 3
+.line
+    push hl
+    call PrintLine
+    pop hl
+    push de
+    ld de, 64
+    add hl, de
+    pop de
+    dec b
+    jr nz, .line
+    pop af
+    jp SetBank
+
 ; A card turned up on the walk. Show it, play it, offer its tune.
 CardFound:
-    push af
-    ld hl, wAlbum
-    call BitTest
-    ld b, 1
-    jr z, .new
-    ld b, 0
-.new
-    ld a, b
-    ld [wCardNew], a
-    pop af
     push af
     ld hl, wAlbum
     call BitSet
@@ -850,8 +1030,8 @@ CardFoot:                ; DE = lines in fixed memory
     cp 18
     jp c, PrintLine
     ret
-AskKeep: db "A Keep this melody", 10, "B Let go, no melody", 10
-AskSwap: db "A Sing this instead", 10, "B Let go, keep mine", 10
+AskKeep: db "A Keep this melody", 10, "B Let go, no tune", 10
+AskSwap: db "A Swap to this one", 10, "B Keep the old one", 10
 AskPocket: db "A Put it away", 10
 
 ; A = 0 to 255 as digits at HL.

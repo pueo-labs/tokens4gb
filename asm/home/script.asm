@@ -26,11 +26,14 @@ DEF OP_IFLATE EQU 21
 DEF OP_IFNIGHT EQU 22
 DEF OP_IFWALKS EQU 23
 DEF OP_RESULT EQU 24
+DEF OP_IFLEAST EQU 25
+DEF OP_IFBIT EQU 26
+DEF OP_IFANY EQU 27
 
 MACRO say
     db OP_SAY
     REPT _NARG
-        ASSERT STRLEN(\1) <= 19, "line too long: \1"
+        ASSERT STRLEN(\1) <= 18, "line too long: \1"
         db \1, 10
         SHIFT
     ENDR
@@ -117,6 +120,26 @@ MACRO if_night ; which kind of evening this is, 1 to 5
 ENDM
 MACRO if_walks ; at least so many walks finished
     db OP_IFWALKS, \1
+    dw \2
+ENDM
+MACRO if_least ; byte in work RAM, the least it must be
+    db OP_IFLEAST, LOW(\1), HIGH(\1), \2
+    dw \3
+ENDM
+MACRO if_any ; bytes in work RAM, how many: is one of them not zero?
+    db OP_IFANY, LOW(\1), HIGH(\1), \2
+    dw \3
+ENDM
+MACRO if_then ; flag, as the previous walk left it
+    db OP_IFBIT, LOW(wLastFlags), HIGH(wLastFlags), \1
+    dw \2
+ENDM
+MACRO if_before ; flag, set on any walk finished so far
+    db OP_IFBIT, LOW(wEverFlags), HIGH(wEverFlags), \1
+    dw \2
+ENDM
+MACRO if_had ; card, found on the previous walk
+    db OP_IFBIT, LOW(wLastCards), HIGH(wLastCards), \1
     dw \2
 ENDM
 MACRO result ; an answer for the code that ran the script
@@ -235,6 +258,7 @@ ScriptOps:
     dw 0, OpSay, OpWho, OpSet, OpIf, OpIfNot, OpGoto, OpCard, OpSfx, OpWait
     dw OpAsk, OpFx, OpNative, OpMood, OpRipple, PaperClose, OpIfCard, OpIfEver
     dw OpIfFail, OpClear, OpIfLast, OpIfLate, OpIfNight, OpIfWalks, OpResult
+    dw OpIfLeast, OpIfBit, OpIfAny
 
 OpSet:
     call ScriptByte
@@ -301,6 +325,38 @@ OpIfWalks:
     cp b
     jr nc, OpGoto
     jr SkipWord
+; HL = address and A = number after the command.
+WordAndByte:
+    call ScriptWord
+    push hl
+    call ScriptByte
+    pop hl
+    ret
+OpIfLeast:
+    call WordAndByte
+    ld b, a
+    ld a, [hl]
+    cp b
+    jr nc, OpIfTrue
+    jp SkipWord
+OpIfBit:
+    call WordAndByte
+    call BitTest
+    jr nz, OpIfTrue
+    jp SkipWord
+OpIfAny:
+    call WordAndByte
+    ld b, a
+    xor a
+.byte
+    or [hl]
+    inc hl
+    dec b
+    jr nz, .byte
+    and a
+    jp z, SkipWord
+OpIfTrue:
+    jp OpGoto
 OpResult:
     call ScriptByte
     ld [wResult], a
@@ -309,14 +365,14 @@ OpIfCard:
     call ScriptByte
     ld hl, wCards
     call BitTest
-    jr nz, OpGoto
-    jr SkipWord
+    jp nz, OpGoto
+    jp SkipWord
 OpIfEver:
     call ScriptByte
     ld hl, wAlbum
     call BitTest
-    jr nz, OpGoto
-    jr SkipWord
+    jp nz, OpGoto
+    jp SkipWord
 OpCard:
     call ScriptByte
     push af
@@ -402,6 +458,7 @@ PaperOpen:
     call PaperBlank
     pop bc
     ld a, b
+PaperLift:
     call PaperRaise
 .rise
     call WorldFrame
@@ -493,7 +550,11 @@ PrintLine:
 OpWho:
     call ScriptByte
     ld [wVoice], a
-    call EnsurePaper
+    ld a, [wPaperY]
+    cp 108
+    jr z, .name
+    call PaperBlank      ; the name is on the sheet before it comes up
+.name
     ld hl, MapPaper
     ld bc, 20
     ld a, TILE_RULE
@@ -504,7 +565,12 @@ OpWho:
     ld e, a
     ld hl, MapPaper + 1
     call PrintLine
-    jp SavePC
+    call SavePC
+    ld a, [wPaperY]
+    cp 108
+    ret z
+    ld a, 4
+    jp PaperLift
 EnsurePaper:
     ld a, [wPaperY]
     cp 108
@@ -750,7 +816,10 @@ CaptionTick:
     ld [wPaperGoal], a
     ret
 CaptionDrop:
+    ld a, $ff            ; what Wick saw before these words is out of date
+    ld [wObsPlace], a
     xor a
+    ld [wRuleAt + 1], a
     ld [wLater], a
     ld hl, wCaption
     cp [hl]
