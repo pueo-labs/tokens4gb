@@ -1,0 +1,19 @@
+t4 route 1
+# The power comes on with noise in memory, as in a real Game Boy.
+boot memory random 7
+wait 60
+expect state = 0
+expect picture title
+
+# The first toast falls on the spines without a step.
+tap start
+until state = 1 within 20
+expect score = 0
+until carried = 1 within 200
+
+# The hedgehog answers at once, and the table takes the toast.
+first-change after right within 3
+hold right 50
+expect score = 1
+expect carried = 0
+expect late = 0

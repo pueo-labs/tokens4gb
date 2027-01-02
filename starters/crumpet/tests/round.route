@@ -1,0 +1,21 @@
+t4 route 1
+# Bring one toast, then drop three. cargo t4 test also switches the power off at
+# the end, and looks whether the best score is still there.
+wait 60
+tap start
+until carried = 1 within 250
+hold right 55
+expect score = 1
+until dropped = 1 within 300
+until state = 3 within 900
+expect dropped = 3
+expect best = 1
+wait 40
+expect picture new-best
+
+# The next round begins at once.
+tap start
+until state = 1 within 20
+expect score = 0
+expect best = 1
+expect late = 0
