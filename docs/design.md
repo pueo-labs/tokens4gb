@@ -1,6 +1,6 @@
 # A Song for the Walk Home: design
 
-One evening walk, six places, one song. The player is a small turtle going home from the last ferry. Each place holds three postcards, and each postcard has a tune. You may bring one tune from each place. At the lake house the six tunes are played in order, by the machine, as one song that is yours.
+One evening walk, six places, one song. The player is a small turtle going home from the last ferry. Each place holds three postcards, and each postcard has a tune. You may bring one tune from each place. At the lake house the six tunes are played in order, by the machine, as one song that is yours. A kept place is a melody there; a place where every tune was let go is heard as its accompaniment alone, and the card says so before you choose.
 
 There is no failure, no timer on screen and no score. Small games can be tried again or left. Walking straight home is allowed, and the song is then silence, which Nan also likes.
 
@@ -12,14 +12,22 @@ There is no failure, no timer on screen and no score. Small games can be tried a
 | The Reeds | Ollo and the choir, where Wick joins | small lights, choir practice, a paper boat |
 | The Night Halt | Tamsin, a mole who signals by ear | the train, the lamp, a mitten |
 | The Orchard | Bram, a hedgehog with one cold hand | windfalls, a matching pair, the swing |
-| Windmill Hill | Quill, an owl who loses figures | the telescope, the mill at rest, falling lights |
+| Windmill Hill | Quill, an owl who loses figures, and a kite in the grass | the telescope, the mill at rest, falling lights |
 | The Lake House | Nan | the front door, the long way round, one more minute |
 
 Six more cards are keepsakes for how a walk went: with company, with one place seen completely, with every seat used, with last night's song again, home in a hurry, and with a whole song. They are the reason for a tenth walk.
 
-The opening letter and the first conversation teach the whole control set. The middle is free. The end is the jetty: the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
+The opening letter and the first conversation teach the whole control set. The middle is free. A signpost among the reeds asks one question: the road passes the Halt and then the orchard, the lane takes them the other way round. Both lead home, and the song follows the order of places in the table either way. The end is the jetty: the evening goes one shade darker, the song plays, and a paper lantern floats out for every tune that was kept. In the second verse the lanterns rise.
 
-The replay player sees everything in 7 minutes 18 seconds when it presses A at once, and in 8 minutes 45 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
+The replay player sees everything in 7 minutes 20 seconds when it presses A at once, and in 8 minutes 53 seconds when it looks at each page for two and a half seconds. It never hesitates, misses a game or turns back, so a person should need about ten. No person has been timed yet.
+
+## No two evenings alike
+
+The number of finished walks picks the kind of evening: clear the first time, then rain, small lights, wind with leaves, snow, and a night when stars fall, in turn. Letters, a few greetings and some of Wick's lines follow it. Nan, Pell and the letter box say something else each time. What you did last time is still there: a folded boat reaches the lake house jetty, and a kite that was let up is still up. Moss, a snail on the way to the ferry, is met at the lake house on the second walk and one place further on each walk after that.
+
+What you change stays changed. The lever at the Halt brings a train each time it is pulled, the mill stays hushed once it is hushed, and the telescope, the frogs and the bells each say what went wrong and point to the next try. None of it can be failed and nothing has to be seen.
+
+Sitting down is an activity. Each seat lifts the turtle onto it, the score thins, and every seven to eleven seconds one small thing happens: a fish, ducks, a far bell, a moth on the nose, a train on the other shore. There are six by the water and six on dry land, and all six come round before one comes back.
 
 ## The steps are the instrument
 
@@ -27,7 +35,9 @@ The core loop in one sentence: walk a melody into the evening, stop for what ans
 
 A footstep plays the note the accompaniment is on, so it is always in the chord. East sings an octave up, west stays low, and holding Up lifts the step once more and lets a small quaver go. Notes wait for the next sixteenth, and one that lands on the beat rings longer. Each place has its own tone. The cartridge remembers, for every 64 pixels of path, whether you sang high there. On the next walk the same stretch answers your step with that high note, so a second walk is a duet with the first.
 
-It does not record whole melodies, and the song at the end is made of the kept tunes and not of the steps.
+A spark a few paces behind shows where that answer comes from.
+
+The same marks join the song at the end. A place is sixteen eighth notes in it and sixteen stretches on the path, so each stretch where you sang high adds one chord note at its own moment, with a small lit quaver over the lake. Nan points it out. The songs in the book keep their steps too. It does not record whole melodies.
 
 ## Signature moment: the lake is real
 
@@ -47,7 +57,7 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 **Sound.** Four channels, each with one job: pulse one sings, pulse two answers or plays arpeggios, the wave channel is bass, noise is brushes. Every place has its own score in the same family of chords, and sitting down thins it to two voices. Effects borrow a channel for a moment and give it back. The score is authored in `src/home/music.rs`; a build fails if any part is not exactly in time.
 
-**Input.** Left and Right walk, and each step is a note. Hold Up to lift it. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, plays the song so far, or saves and rests. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
+**Input.** Left and Right walk, and each step is a note. Hold Up to lift it. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, shows the song so far, or saves and rests. The song page names the tune of each place and plays the one it points at, and the finished songs open the same way. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
 
 **Media.** Cartridge label: the word "Home" upside down in dark water under its upright self. Header title `WALKHOMESONG`, version 0, licensee `HB`.
 
@@ -55,15 +65,17 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 | Resource | Use | Limit |
 | --- | --- | --- |
-| Cartridge ROM | 256 KiB image, 8 switchable banks holding data | 512 banks on MBC5 |
-| Fixed bank | 15.6 KiB | 16 KiB |
-| Work RAM | 2.0 KiB for state, plus line tables and buffers | 8 KiB |
-| Battery RAM | two copies of 256 bytes | 8 KiB |
+| Cartridge ROM | 256 KiB image, 9 switchable banks holding data and the rooms, games and evenings | 512 banks on MBC5 |
+| Fixed bank | 14.3 KiB | 16 KiB |
+| Work RAM | 2.2 KiB for state, plus line tables and buffers | 8 KiB |
+| Battery RAM | two copies of 512 bytes, and the older layout until it is retired | 8 KiB |
 | Background tiles | 135 to 159 for each place | 160 |
 | Objects | 128 tiles, 40 objects, 8 by 16 | hardware |
 | Vertical blank | object copy, one map column, three tiles, palette: ends on line 151 at worst in the replays | line 153 |
-| Frame | no missed frame while walking in the replays | 60 a second, near enough |
+| Frame | no missed frame in either replay; the drawing of weather, words and the companion is spread so that none is lost | 60 a second, near enough |
 
 ## Saving
 
-The long memory (postcards, songs, habits) and the walk in progress are written together at every new place and every postcard. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so and starts again, and if the cartridge does not hold a save, "Save and rest" says that too.
+The long memory (postcards, songs, habits) and the walk in progress are written together at every new place and every postcard. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so at the first press and starts again. "Save and rest" names the place the walk goes on from, or says that the cartridge did not hold it. "New walk" asks first when a walk is under way.
+
+This is layout 3. A cartridge with layout 2 is read as it is; its two copies are left untouched until both new copies have been written and read back.
