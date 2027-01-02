@@ -346,7 +346,7 @@ PolicyRules:
     ld a, [hli]
     ld h, [hl]
     ld l, a
-    ld a, 6
+    ld a, 2
     ld [wRuleLeft], a
 .rule
     ld a, [wRuleLeft]

@@ -695,6 +695,8 @@ struct Search {
     only: Option<u8>,
     walks: usize,
     frames: u64,
+    /// Frames the game did not finish in time.
+    late: u32,
     heard: BTreeMap<String, u32>,
     wrong: Vec<String>,
 }
@@ -704,6 +706,11 @@ impl Search {
         let d = p.diary.take().unwrap();
         self.walks += 1;
         self.frames += p.c.frame;
+        let late = p.word("wLate") as u32;
+        self.late += late;
+        if late > 0 {
+            println!("    {what}: {late} late frames");
+        }
         for (l, n) in d.heard {
             *self.heard.entry(l).or_default() += n;
         }
@@ -953,14 +960,15 @@ fn nothing_untrue_is_said(k: &Kit) -> Outcome {
     s.lives(k, n[3]..n[3] + n[1], n[2] as u32);
     let claims = CLAIMS.iter().filter(|c| s.heard.contains_key(c.0));
     println!(
-        "    {} walks, {} frames, {} of {} claims and {} of {} other lines heard, {} false",
+        "    {} walks, {} frames, {} of {} claims and {} of {} other lines heard, {} false, {} late frames",
         s.walks,
         s.frames,
         claims.count(),
         CLAIMS.len(),
         PLAIN.iter().filter(|c| s.heard.contains_key(**c)).count(),
         PLAIN.len(),
-        s.wrong.len()
+        s.wrong.len(),
+        s.late
     );
     if std::env::var("TRUTH").is_ok() {
         let quiet = |l: &&str| !s.heard.contains_key(*l);
@@ -972,6 +980,7 @@ fn nothing_untrue_is_said(k: &Kit) -> Outcome {
         println!("    false: {w}");
     }
     assert!(s.wrong.is_empty(), "{} false lines", s.wrong.len());
+    assert_eq!(s.late, 0, "late frames");
     Pass
 }
 

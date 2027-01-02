@@ -28,7 +28,7 @@ No tool can move the walker, press a button, keep a tune, change a postcard or w
 
 ## Policy
 
-`CompanionRules` in `asm/home/story.asm` is a table read from the top: place, condition, value, tool, argument. The first rule that holds and still has something to do wins. Six rules are read in a frame, so a decision is spread over a few frames and never costs one. The order is the character: resting together comes first, then greeting, then the tune that was just kept compared with last time, then pace, then hints.
+`CompanionRules` in `asm/home/story.asm` is a table read from the top: place, condition, value, tool, argument. The first rule that holds and still has something to do wins. Two rules are read in a frame, so a decision is spread over a few frames and never costs one. The order is the character: resting together comes first, then greeting, then the tune that was just kept compared with last time, then pace, then hints.
 
 `PolicyChoose` is one jump. Anything that reads the twelve bytes and answers in A and B, or sets carry to be asked again in the next frame, can take its place, and the check behind it does not change.
 
