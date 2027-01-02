@@ -680,7 +680,8 @@ fn a_painting_is_reduced_when_asked_and_changed_only_with_apply() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .filter(|name| name.starts_with("original-"))
         .collect();
-    assert_eq!(copies.len(), 1);
+    let name = crate::t4::shelf::hash::sha256_hex(&old);
+    assert_eq!(copies, [format!("original-{}.png", &name[..8])]);
     let copy = game
         .project
         .read(&format!("build/art/a/{}", copies[0]))
