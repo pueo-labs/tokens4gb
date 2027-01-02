@@ -387,6 +387,11 @@ DrawActor:
     and 1
     add b
     ld b, a
+    ; What floats goes out of sight behind the paper, not over its words.
+    ld a, [wPaperY]
+    inc a
+    cp b
+    ret c
 .level
     ld a, e
     ldh [hTmp + 1], a

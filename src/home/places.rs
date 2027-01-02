@@ -181,6 +181,20 @@ fn reeds(m: &mut Canvas, x: i32, foot: i32, high: i32, kind: i32, col: u8) {
     }
 }
 
+/// Mist lies in the reeds as high as a turtle, so that one stands clear of them.
+/// Every other stem shows through it, and paler.
+fn mist(m: &mut Canvas, xs: std::ops::Range<i32>, ground: i32) {
+    for x in xs {
+        for y in ground - 16..ground {
+            let c = m.get(x, y);
+            let thick = y > ground - 15 || (x + y) % 2 == 0;
+            if c > 1 && thick {
+                m.set(x, y, if c == 3 && x % 4 < 2 { 2 } else { 1 });
+            }
+        }
+    }
+}
+
 fn round_tree(m: &mut Canvas, x: i32, foot: i32, fruit: bool) {
     m.rect(x + 20, foot - 18, 7, 18, 3);
     m.rect(x + 22, foot - 18, 2, 18, 2);
@@ -422,6 +436,7 @@ fn ferry() -> Place {
             if i % 2 == 0 { 2 } else { 3 },
         );
     }
+    mist(&mut m, 912..w, 40);
     Place {
         name: "THE FERRY BRIDGE",
         rates: rates(&[(0, FIXED), (5, QUARTER), (7, HALF), (8, MAIN), (14, FIXED)]),
@@ -498,6 +513,7 @@ fn marsh() -> Place {
             m.oval(x + 4, 37, 4, 1, 3);
         }
     }
+    mist(&mut m, 0..w, 32);
     // The resting stone.
     m.oval(256, 34, 20, 6, 3);
     m.oval(255, 32, 17, 4, 2);
