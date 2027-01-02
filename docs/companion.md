@@ -6,7 +6,7 @@ Wick is the small light that may join the walk. It is an agent in the plain sens
 
 About once a second, when no earlier call is still running:
 
-1. **Observe.** `Observe` copies twelve bytes: place, seconds here, stillness, pose, postcards found here, tune kept here tonight, tune kept here last time, position, words left, hints ignored, walks finished, and the next thing ahead that is still new.
+1. **Observe.** `Observe` copies twelve bytes: place, seconds here, stillness, pose, postcards found here, tune kept here tonight, tune kept here last time, position, words left, hints ignored, walks finished, and the next thing ahead that is still new. That last one means looking at every neighbour, so `LookAhead` finds it a quarter of a second before the rest.
 2. **Choose.** `PolicyChoose` reads those bytes and returns a tool in A and an argument in B.
 3. **Check.** `ToolCheck` refuses a tool outside the list, a line or neighbour that does not exist, humming when nobody is sitting, speech past the allowance of the place, and hints once two have been ignored. Nothing is said over a sleeping turtle, and what was seen before a conversation is looked at again after it. A refused call becomes "follow" and is counted in `wRejected`.
 4. **Act.** `ToolRun` does it and writes it to an eight-entry log, `wTrace`.
@@ -28,7 +28,7 @@ No tool can move the walker, press a button, keep a tune, change a postcard or w
 
 ## Policy
 
-`CompanionRules` in `asm/home/story.asm` is a table read from the top: place, condition, value, tool, argument. The first rule that holds and still has something to do wins. Every other frame has seven units of thought: a rule for another place costs one and a rule that has to be worked out costs three, so a decision is spread over a few frames and never costs one. The order is the character: resting together comes first, then greeting, then one step of its own story, then the tune that was just kept compared with last time, then pace, then hints.
+`CompanionRules` in `asm/home/story.asm` is a table read from the top: place, condition, value, tool, argument. The first rule that holds and still has something to do wins. Every other frame has seven units of thought: a rule for another place costs one and a rule that has to be worked out costs three, so a decision is spread over a few frames and never costs one. What was chosen is checked and begun on the next turn, and dropped if anything came in between. The order is the character: resting together comes first, then greeting, then one step of its own story, then the tune that was just kept compared with last time, then pace, then hints.
 
 `PolicyChoose` is one jump. Anything that reads the twelve bytes and answers in A and B, or sets carry to be asked again in the next frame, can take its place, and the check behind it does not change.
 

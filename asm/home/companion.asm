@@ -105,6 +105,7 @@ wWickGlow: db
 wWickWords: db
 wRuleAt: dw              ; where the rules go on next frame, 0 when none are open
 wRuleLeft: db            ; how much thinking is left for this frame
+wChoseAt: db             ; the frame on which something was chosen
 
 wRejected: db            ; calls refused by the check, for tests
 wTrace: ds 24            ; the last eight calls: tool, argument, outcome
@@ -114,6 +115,8 @@ wPick: db                ; line chosen by a condition that picks its own
 SECTION "Companion code", ROM0
 ; A new place: fresh words, no unfinished business.
 CompanionArrive:
+    ld a, $ff            ; nobody seen here yet
+    ld [wObsAhead], a
     ld a, 3
     ld [wWickWords], a
     xor a
@@ -144,7 +147,7 @@ CompanionArrive:
 CompanionThink:
     ldh a, [hNew]
     bit PadSelect, a
-    jr nz, CompanionToggle
+    jp nz, CompanionToggle
     ld a, [wWick]
     and a
     ret z
@@ -171,11 +174,14 @@ CompanionThink:
     ld a, [wWickTool]
     and a
     call nz, CompanionSettle
-    ; Look on one beat and choose on the next, so neither is a long frame.
+    ; Look ahead on one beat, look around on the next and choose on the third, so
+    ; none of them is a long frame.
     ldh a, [hFrame]
     and 63
+    cp 32
+    jp z, LookAhead
     cp 48
-    jr z, Observe
+    jp z, Observe
     and a
     ret nz
     ld a, [wObsPlace]
@@ -190,22 +196,44 @@ CompanionThink:
     ld a, HIGH(CompanionRules)
     ld [wRuleAt + 1], a
     ret
+; To choose and to act are two long steps, so they never share a frame. What was
+; chosen waits in wRuleAt and wRuleLeft, marked by a page no rule is on. If
+; anything came in between, it is dropped, because it may not be true any more.
+DEF CHOSEN EQU 1
 CompanionDecide:
     ldh a, [hBank]
     push af
     ld a, BANK(CompanionRules)
     call SetBank
+    ld hl, wRuleAt + 1
+    ld a, [hl]
+    dec a
+    jr z, .act
     call PolicyChoose
     jr c, .undecided
-    ld c, a
-    xor a
-    ld [wRuleAt + 1], a
-    ld a, c
-    call ToolCheck
-    call ToolRun
+    ld hl, wRuleAt
+    ld [hli], a
+    ld [hl], CHOSEN
+    inc hl
+    ld [hl], b           ; wRuleLeft
+    inc hl
+    ldh a, [hFrame]
+    ld [hl], a           ; wChoseAt
 .undecided
     pop af
     jp SetBank
+.act
+    ld [hli], a
+    ld b, [hl]
+    inc hl
+    ldh a, [hFrame]
+    sub [hl]
+    cp 2
+    jr nz, .undecided
+    ld a, [wRuleAt]
+    call ToolCheck
+    call ToolRun
+    jr .undecided
 
 ; Select: stop now. Words leave the screen and the light goes in.
 CompanionToggle:
@@ -267,8 +295,6 @@ Observe:
     ld [wObsIgnored], a
     ld a, [wWalks]
     ld [wObsWalks], a
-    call NewAhead
-    ld [wObsAhead], a
     ret
 
 ; A = place. Returns A = found bits for its three cards. Keeps DE.
@@ -299,6 +325,11 @@ CardsHere:
     jr nz, .each
     ld a, d
     pop de
+    ret
+
+LookAhead:
+    call NewAhead
+    ld [wObsAhead], a
     ret
 
 ; The first neighbour to the east, 60 to 320 pixels off, whose card is new.

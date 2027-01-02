@@ -333,6 +333,53 @@ fn no_line_is_late(k: &Kit) -> Outcome {
     Pass
 }
 
+/// Every place on every kind of evening, run through with a lifted step and
+/// back again: the most that is ever on the screen while the camera moves.
+fn hurrying_is_never_late(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let run = |rom: &[u8], place: u8, walks: u8| {
+        let save = k.save_with(&[
+            ("wUnderway", &[1]),
+            ("wAtPlace", &[place]),
+            ("wWalks", &[walks]),
+            ("wMet", &[3]),
+            ("wKept", &[1, 2, 3, 1, 1, 0]),
+            ("wDeeds", &[3]),
+            ("wLastLifts", &[255; 12]),
+        ]);
+        let c = Console::start(&core_path("gambatte").unwrap(), rom, Some(&save)).unwrap();
+        let mut p = Player::new(c, &k.sym);
+        p.begin(false);
+        p.hold(pad::RIGHT | pad::B | pad::UP, 700);
+        p.hold(pad::LEFT | pad::B | pad::UP, 260);
+        p.hold(pad::RIGHT, 200);
+        p.word("wLate")
+    };
+    for place in 0..6 {
+        for walks in 1..6 {
+            let late = run(&k.plain.rom, place, walks);
+            assert_eq!(late, 0, "place {place} after {walks} walks");
+        }
+    }
+    // Known bad: nine lines of work for nothing in every frame.
+    let mut rom = k.plain.rom.clone();
+    let at = k.sym.in_image("WorldTick");
+    let free = 0x3fc0;
+    assert!(rom[free..free + 16].iter().all(|b| *b == 0xff));
+    assert_eq!(rom[at], 0xfa);
+    let first = [rom[at], rom[at + 1], rom[at + 2]];
+    rom[free..free + 5].copy_from_slice(&[0x06, 255, 0x05, 0x20, 0xfd]);
+    rom[free + 5..free + 8].copy_from_slice(&first);
+    rom[free + 8] = 0xc3;
+    rom[free + 9..free + 11].copy_from_slice(&(at as u16 + 3).to_le_bytes());
+    rom[at] = 0xc3;
+    rom[at + 1..at + 3].copy_from_slice(&(free as u16).to_le_bytes());
+    assert!(run(&rom, 4, 2) > 0, "no late frame noticed");
+    Pass
+}
+
 // ---- whole walks ----------------------------------------------------------
 
 fn whole_walk(k: &Kit, core: &str) -> Outcome {
@@ -2487,7 +2534,7 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 38] = [
+const TESTS: [Test; 39] = [
     ("hands_may_stay_down", hands_may_stay_down),
     ("later_evenings_know", later_evenings_know),
     ("old_lines_rest", old_lines_rest),
@@ -2517,6 +2564,7 @@ const TESTS: [Test; 38] = [
     ("mashing_does_no_harm", mashing_does_no_harm),
     ("bad_rules_are_refused", bad_rules_are_refused),
     ("no_line_is_late", no_line_is_late),
+    ("hurrying_is_never_late", hurrying_is_never_late),
     ("nothing_untrue_is_said", nothing_untrue_is_said),
     ("false_lines_are_caught", false_lines_are_caught),
     (
