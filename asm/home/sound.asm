@@ -961,6 +961,7 @@ VoiceTable:
     db $80, $67, 1, 1    ; soft pad
     db $80, $a7, 3, 1    ; whistle
     db $40, $c3, 1, 0    ; music box
+    db $40, $83, 1, 0    ; the same box, further off
 DrumTable:
     db $61, $56          ; k
     db $51, $43          ; s

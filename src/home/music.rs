@@ -94,7 +94,7 @@ pub const SONGS: &[Song] = &[
         tempo: 76,
         parts: [
             "@4 o5 l4 r1 g2.e d1 r1 r1 b2.g a1 r1 >c2<b g e2.d c1 r1 <b2>d g f+1 r1 r1",
-            "@5 o4 l8 [c g >d e<]4 [g >d a b<]4 [<a>e b >c<]4 [d a >e f+<]4
+            "@6 o4 l8 [c g >d e<]4 [g >d a b<]4 [<a>e b >c<]4 [d a >e f+<]4
              [c g >d e<]4 [<a>e b >c<]4 [g >d a b<]4 [d a >e f+<]4",
             "@2 o2 l1 c c g g a a d d c c a a g g d d",
             "[w1 r1]8",
