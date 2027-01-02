@@ -377,7 +377,9 @@ PlayTick:
     call SitTick
     call CaptionTick
     call CompanionThink
-    call FindNear
+    ldh a, [hFrame]      ; on the frames between two thoughts
+    rra
+    call c, FindNear
     ld hl, wSecond
     inc [hl]
     ld a, [hl]

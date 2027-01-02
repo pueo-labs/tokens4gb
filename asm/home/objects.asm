@@ -289,6 +289,14 @@ DrawActors:
 .actor
     push bc
     push hl
+    ; Seats, doors and windows are part of the picture already.
+    ld de, 3
+    add hl, de
+    ld a, [hl]
+    cp NO_TILE
+    jr z, .next
+    pop hl
+    push hl
     ; Most are more than a screen away.
     ld a, [wCam]
     ld c, a
@@ -301,6 +309,7 @@ DrawActors:
     inc a
     cp 2
     call c, DrawActor
+.next
     pop hl
     ld de, ACTOR_SIZE
     add hl, de

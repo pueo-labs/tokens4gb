@@ -135,6 +135,10 @@ CompanionThink:
     ld a, [wWickHome]
     and a
     ret nz
+    ; Every other frame. The walker's reach is measured on the rest.
+    ldh a, [hFrame]
+    rra
+    ret c
     ld a, [wRuleAt + 1]
     and a
     jr nz, CompanionDecide
