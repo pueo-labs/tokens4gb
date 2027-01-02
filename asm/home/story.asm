@@ -2274,7 +2274,7 @@ DoorTalk:
     say "Wipe your feet.", "All four. I shall", "wait."
     goto .in
 .hello3
-    say "I knew the knock.", "You always knock.", "It is your house."
+    say "I knew the knock.", "You still knock.", "It is your house."
     goto .in
 .hello4
     say "In or out, the cat", "has asked. I said", "you would know."

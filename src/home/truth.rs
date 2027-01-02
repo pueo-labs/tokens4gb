@@ -768,7 +768,7 @@ pub const CLAIMS: &[Claim] = &[
     ("Nan brings crumbs. One does me until the autumn.", |n| n.place == 5 && n.found_ever(26)),
     ("There. It was not lost. It was being elsewhere.", |n| n.tonight.card(12)),
     ("You found it. I had it under my thumb. All day.", |n| n.tonight.card(12)),
-    ("I knew the knock. You always knock. It is your house.", |n| n.tonight.door),
+    ("I knew the knock. You still knock. It is your house.", |n| n.place == 5),
     ("You sit. I bring the cups. That is how we do it.", |n| !n.tonight.door),
     ("I can take a hint. It is nicer out here.", |n| !n.tonight.door),
     ("Move up a bit. No, that's a bit much. There.", |n| !n.tonight.door),
