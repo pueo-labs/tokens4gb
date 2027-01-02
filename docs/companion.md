@@ -8,7 +8,7 @@ About once a second, when no earlier call is still running:
 
 1. **Observe.** `Observe` copies twelve bytes: place, seconds here, stillness, pose, postcards found here, tune kept here tonight, tune kept here last time, position, words left, hints ignored, walks finished, and the next thing ahead that is still new.
 2. **Choose.** `PolicyChoose` reads those bytes and returns a tool in A and an argument in B.
-3. **Check.** `ToolCheck` refuses a tool outside the list, a line or neighbour that does not exist, humming when nobody is sitting, speech past the allowance of the place, and hints once two have been ignored. A refused call becomes "follow" and is counted in `wRejected`.
+3. **Check.** `ToolCheck` refuses a tool outside the list, a line or neighbour that does not exist, humming when nobody is sitting, speech past the allowance of the place, and hints once two have been ignored. Nothing is said over a sleeping turtle, and what was seen before a conversation is looked at again after it. A refused call becomes "follow" and is counted in `wRejected`.
 4. **Act.** `ToolRun` does it and writes it to an eight-entry log, `wTrace`.
 5. **See.** `CompanionWatch` notices whether a hint was followed or ignored. That result changes later choices on this walk and, through the battery, on later ones.
 
@@ -17,7 +17,7 @@ About once a second, when no earlier call is still running:
 | Number | Name | Argument | Effect |
 | --- | --- | --- | --- |
 | 0 | follow | none | stay by the walker |
-| 1 | say | line 0 to 40 | show one written line, once a walk |
+| 1 | say | line 0 to 43 | show one written line, once a walk |
 | 2 | lead | neighbour | drift toward something new and wait there |
 | 3 | hum | none | add a voice to the music while the walker sits |
 | 4 | glow | none | brighten for a moment |
@@ -32,10 +32,16 @@ No tool can move the walker, press a button, keep a tune, change a postcard or w
 
 `PolicyChoose` is one jump. Anything that reads the twelve bytes and answers in A and B, or sets carry to be asked again in the next frame, can take its place, and the check behind it does not change.
 
+Each line has a condition that makes it true, not only likely. "You don't stop much, do you?" needs a walker who never sat down tonight and found at most one thing. "This is where I found you" needs the seat where it happened. A habit is asked about only while it does not show here tonight. After "I'll be quiet now" Wick says nothing more at the lake house.
+
+When the walker dozes off, Wick lands on the shell and keeps the light on.
+
 ## Stopping it
 
 Select sends Wick in at once. The current words leave, the light goes out and no tool runs until Select is pressed again. The choice is kept in the save.
 
 ## What the tests show
+
+`src/home/truth.rs` judges every line in the story, Wick's included, on a diary kept from the screen, the walker and the buttons. It never reads the rule that chose the line. See "Nothing untrue" in [design.md](design.md).
 
 `cargo test --release --test home` plays the real image by controller. It shows that Wick comments on the same or a different tune after a power cycle, and says neither without the battery; that the log does not move after Select; and that six impossible rules written into the table are refused and logged nowhere while the walk carries on.

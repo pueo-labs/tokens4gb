@@ -8,4 +8,5 @@ pub mod music;
 pub mod places;
 pub mod player;
 pub mod sprites;
+pub mod truth;
 pub mod watch;

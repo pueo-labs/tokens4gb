@@ -7,11 +7,15 @@ use rom::{
     home::{
         build::{Built, boot_check, build, tool_missing},
         player::{Choice, Plan, Player, Symbols},
+        truth::{
+            CLAIMS, Diary, Dice, Night, PLAIN, SEATS as SEATS_OF, fields, made_up, made_up_past,
+        },
         watch::Watch,
     },
     libretro::{Console, core_path, pad},
 };
 use std::{
+    collections::BTreeMap,
     panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
     process::Command,
@@ -65,7 +69,7 @@ impl Kit {
 }
 
 /// Layout version and where the two copies are.
-const LAYOUT: u8 = 3;
+const LAYOUT: u8 = 4;
 const COPIES: [usize; 2] = [512, 1024];
 
 fn sum(b: &[u8]) -> [u8; 2] {
@@ -559,6 +563,494 @@ fn old_saves_are_carried_over(k: &Kit) -> Outcome {
     Pass
 }
 
+// ---- is it true? -----------------------------------------------------------
+
+/// Presses this and that until the walker is free or the evening is over.
+fn fumble(p: &mut Player, dice: &mut Dice) {
+    for _ in 0..4000 {
+        if p.byte("wFrozen") == 0 || p.byte("wScene") == 6 {
+            return;
+        }
+        let b = match dice.roll(8) {
+            0..4 => pad::A,
+            4 | 5 => pad::B,
+            6 => pad::LEFT,
+            _ => pad::DOWN,
+        };
+        p.hold(b, 3);
+        p.hold(0, 2 + dice.roll(20));
+    }
+    panic!("fumbling for ever in place {}", p.byte("wScene"));
+}
+
+fn answer(p: &mut Player, dice: &mut Dice) {
+    if p.byte("wFrozen") == 1 {
+        match dice.roll(5) {
+            0 | 1 => p.talk(Choice::Keep),
+            2 => p.talk(Choice::LetGo),
+            _ => fumble(p, dice),
+        }
+    }
+}
+
+/// One small thing somebody might do.
+fn whim(p: &mut Player, dice: &mut Dice) {
+    act(p, dice, 24);
+}
+
+/// The lower `kinds`, the more it is about the neighbours.
+fn act(p: &mut Player, dice: &mut Dice, kinds: u32) {
+    let place = p.byte("wScene") as usize;
+    if place > 5 {
+        return;
+    }
+    let held = |p: &mut Player, dice: &mut Dice, b: u16, n: u32| {
+        for _ in 0..n {
+            if p.byte("wFrozen") == 1 {
+                answer(p, dice);
+            }
+            p.hold(b, 1);
+        }
+    };
+    match dice.roll(kinds) {
+        0..11 => {
+            let more: &[u16] = [
+                &[540][..],
+                &[690],
+                &[330, 510],
+                &[370],
+                &[284, 430],
+                &[330, 460, 612],
+            ][place];
+            let n = dice.roll((STOPS[place].len() + more.len()) as u32) as usize;
+            let x = *STOPS[place].iter().chain(more).nth(n).unwrap();
+            p.walk_to(x, dice.one_in(3));
+            for _ in 0..1 + dice.roll(3) {
+                p.hold(pad::A, 3);
+                p.hold(0, 3);
+                answer(p, dice);
+            }
+        }
+        11..16 => {
+            let Some(x) = SEATS_OF[place] else { return };
+            p.walk_to(x, false);
+            p.hold(pad::DOWN, 3);
+            let n = 40 + dice.roll(900);
+            held(p, dice, 0, n);
+        }
+        16 => {
+            p.hold(pad::DOWN, 3);
+            let n = dice.roll(700);
+            held(p, dice, 0, n);
+        }
+        17 => held(p, dice, pad::UP | pad::RIGHT, 300),
+        18 => held(p, dice, pad::B | pad::RIGHT, 440),
+        19 => held(p, dice, pad::LEFT, 150),
+        20 if place > 0 && place < 5 => {
+            p.walk_to(14, true);
+            held(p, dice, pad::LEFT, 60);
+            p.until(900, "the light", |p| p.byte("wFade") == 0);
+        }
+        21 if dice.one_in(3) => held(p, dice, 0, 2600),
+        _ => {
+            let n = 100 + dice.roll(600);
+            held(p, dice, 0, n);
+        }
+    }
+}
+
+/// The evening to its end, from wherever the walker is.
+fn on_home(p: &mut Player, dice: &mut Dice, whims: u32) {
+    loop {
+        for _ in 0..dice.roll(whims + 1) {
+            whim(p, dice);
+        }
+        if p.byte("wScene") >= 5 {
+            break;
+        }
+        p.go_on(!dice.one_in(3));
+    }
+    for _ in 0..60 {
+        if p.byte("wScene") == 6 {
+            break;
+        }
+        for _ in 0..200 {
+            if p.byte("wFrozen") == 1 || p.byte("wScene") == 6 {
+                break;
+            }
+            p.hold(pad::RIGHT, 1);
+        }
+        answer(p, dice);
+    }
+    p.until(2000, "the title", |p| {
+        p.byte("wScene") == 6 && p.byte("wFade") == 0
+    });
+}
+
+#[derive(Default)]
+struct Search {
+    loud: bool,
+    /// Evenings that begin in this place, or at the title, and no others.
+    only: Option<u8>,
+    walks: usize,
+    frames: u64,
+    heard: BTreeMap<String, u32>,
+    wrong: Vec<String>,
+}
+
+impl Search {
+    fn take(&mut self, p: &mut Player, what: String) {
+        let d = p.diary.take().unwrap();
+        self.walks += 1;
+        self.frames += p.c.frame;
+        for (l, n) in d.heard {
+            *self.heard.entry(l).or_default() += n;
+        }
+        for w in d.wrong {
+            let w = format!("{what}: {w}");
+            if self.loud {
+                println!("    false: {w}");
+            }
+            self.wrong.push(w);
+        }
+    }
+
+    /// Evenings with a made-up past, joined at any place on the way.
+    fn evenings(&mut self, k: &Kit, rom: &[u8], seeds: std::ops::Range<u64>) {
+        for seed in seeds {
+            let dice = &mut Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+            let past = made_up_past(dice);
+            let mut at = dice.roll(7) as u8;
+            if dice.one_in(5) && (1..7).contains(&past.len()) {
+                at = 6 - past.len() as u8; // where the snail is
+            }
+            if let Some(o) = self.only {
+                at = o;
+            }
+            let (tonight, place) = if at == 6 {
+                let wick = if past.is_empty() { 0 } else { 3 };
+                let n = Night {
+                    wick,
+                    ..Night::default()
+                };
+                (n, None)
+            } else {
+                let mut n = made_up(dice, at as usize, past.len());
+                if let Some(last) = past.last()
+                    && dice.one_in(3)
+                {
+                    n.repeat(last, at as usize);
+                }
+                (n, Some(at))
+            };
+            let f = fields(&past, &tonight, place);
+            let f: Vec<(&str, &[u8])> = f.iter().map(|(n, v)| (*n, &v[..])).collect();
+            let core = core_path("gambatte").unwrap();
+            let c = Console::start(&core, rom, Some(&k.save_with(&f))).unwrap();
+            let mut p = Player::new(c, &k.sym);
+            p.diary = Some(Diary::new(past, tonight));
+            if self.loud {
+                println!("    evening {seed} from {place:?}");
+            }
+            p.begin(false);
+            let (whims, kinds) = if self.only.is_some() {
+                (6, 13)
+            } else {
+                (1, 24)
+            };
+            for _ in 0..whims + dice.roll(6) {
+                act(&mut p, dice, kinds);
+            }
+            if p.byte("wScene") < 5 && dice.one_in(3) {
+                p.go_on(dice.one_in(2));
+                whim(&mut p, dice);
+                whim(&mut p, dice);
+            }
+            if p.byte("wScene") == 5 && dice.one_in(2) {
+                on_home(&mut p, dice, 1);
+            }
+            self.take(&mut p, format!("evening {seed}"));
+        }
+    }
+
+    /// Several whole walks on one cartridge, from new. Here the cartridge has
+    /// to have written the past down itself.
+    fn lives(&mut self, k: &Kit, seeds: std::ops::Range<u64>, walks: u32) {
+        for seed in seeds {
+            let dice = &mut Dice(seed.wrapping_mul(0xd6e8_feb8_6659_fd93) | 1);
+            let mut p = k.player("gambatte", None).unwrap();
+            p.diary = Some(Diary::new(vec![], Night::default()));
+            for _ in 0..walks {
+                p.begin(true);
+                let whims = dice.roll(5);
+                on_home(&mut p, dice, whims);
+            }
+            let past = p.diary.as_ref().unwrap().past.len();
+            assert_eq!(past as u32, walks, "evenings in the diary");
+            self.walks += past - 1;
+            self.take(&mut p, format!("life {seed}"));
+        }
+    }
+}
+
+/// A choice in the cartridge turned into a lie: a jump in a story that is
+/// always or never taken, or a rule of Wick's that holds on any evening.
+struct Lie {
+    name: String,
+    at: usize,
+    bytes: Vec<u8>,
+}
+
+fn lies(k: &Kit) -> Vec<Lie> {
+    let names = k.sym.beside("ScriptLetter");
+    let base = k.sym.in_image("ScriptLetter") - k.sym.at("ScriptLetter");
+    let rom = &k.plain.rom;
+    let mut v = vec![];
+    for at in k.sym.at("ScriptLetter")..0x7ff0 {
+        let b = &rom[base + at..];
+        // Operations are below 32 and letters above, so words never match.
+        let (to, always, never) = match b[0] {
+            4 | 5 | 16 | 17 | 22 | 23 => (2, vec![23, 0], vec![23, 255]),
+            25..=27 => (4, vec![25, b[1], b[2], 0], vec![25, b[1], b[2], 255]),
+            _ => continue,
+        };
+        let to = u16::from_le_bytes([b[to], b[to + 1]]) as usize;
+        let here = names[..names.partition_point(|n| n.0 <= at)]
+            .last()
+            .unwrap()
+            .1;
+        for (_, n) in names
+            .iter()
+            .filter(|n| n.0 == to && n.1.starts_with("Script"))
+        {
+            for (how, bytes) in [("always", &always), ("never", &never)] {
+                v.push(Lie {
+                    name: format!("{here} {how} {n}"),
+                    at: base + at,
+                    bytes: bytes.clone(),
+                });
+            }
+        }
+    }
+    let mut at = k.sym.in_image("CompanionRules");
+    while rom[at] != 0xfe {
+        // Place, condition, value, tool, argument. Tool 1 speaks.
+        if rom[at + 3] == 1 && rom[at + 1] != 0 {
+            v.push(Lie {
+                name: format!("Wick line {} always", rom[at + 4]),
+                at: at + 1,
+                bytes: vec![0],
+            });
+        }
+        at += 5;
+    }
+    v
+}
+
+/// Lines made false on purpose. Each has to be caught within a few evenings.
+/// PLANTS=n tries every nth choice in the cartridge instead of these.
+fn false_lines_are_caught(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let all = lies(k);
+    let every: Option<usize> = std::env::var("PLANTS").ok().map(|n| n.parse().unwrap());
+    let picked: Vec<(&Lie, &str, u64)> = if let Some(n) = every {
+        all.iter().step_by(n).map(|l| (l, "", 0)).collect()
+    } else {
+        // Where the tester found them, and a few more: the choice, the words
+        // that become false, and the evening to begin the search with.
+        [
+            ("Wick line 6 always", "You don't stop much", 0),
+            ("Wick line 19 always", "A mitten, small", 0),
+            ("ScriptMole always ScriptMole.you", "So that was you", 0),
+            (
+                "ScriptMole.again always ScriptMole.knows",
+                "My relief is here",
+                6,
+            ),
+            ("ScriptOwl always ScriptOwl.again", "", 8),
+            ("ScriptBram always ScriptBram.once", "gone again", 0),
+            ("ScriptPell always ScriptPell.again", "", 0),
+            (
+                "ScriptAgain.rain always ScriptAgain.high",
+                "sang high last time",
+                15,
+            ),
+        ]
+        .into_iter()
+        .map(|(name, words, first)| {
+            let l = all.iter().find(|l| l.name == name);
+            (
+                l.unwrap_or_else(|| panic!("no choice {name}")),
+                words,
+                first,
+            )
+        })
+        .collect()
+    };
+    let mut missed = vec![];
+    for &(l, words, first) in &picked {
+        let mut rom = k.plain.rom.clone();
+        rom[l.at..l.at + l.bytes.len()].copy_from_slice(&l.bytes);
+        let places: &[u8] = match &l.name {
+            n if n.contains("line 6 ") => &[2],
+            n if n.contains("line 19 ") => &[3],
+            n if n.contains("Pell") => &[0],
+            n if n.contains("Mole") => &[2],
+            n if n.contains("Bram") => &[3],
+            n if n.contains("Owl") => &[4],
+            n if n.contains("Nan") || n.contains("Door") => &[5],
+            n if n.contains("Letter ") || n.contains("Again") => &[6],
+            _ => &[0, 1, 2, 3, 4, 5, 6],
+        };
+        let mut s = Search::default();
+        for seed in first.. {
+            if s.walks == 40 || !s.wrong.is_empty() {
+                break;
+            }
+            s.only = Some(places[seed as usize % places.len()]);
+            s.evenings(k, &rom, seed..seed + 1);
+            s.wrong.retain(|w| w.contains(words));
+        }
+        match s.wrong.first() {
+            Some(w) => println!("    {}: caught after {} walks, {w}", l.name, s.walks),
+            None => {
+                println!("    {}: not caught in {} walks", l.name, s.walks);
+                missed.push(&l.name);
+            }
+        }
+    }
+    println!(
+        "    {} of {} caught, {} choices in all",
+        picked.len() - missed.len(),
+        picked.len(),
+        all.len()
+    );
+    // A choice between two true lines is no lie, so the long list may have some.
+    assert!(every.is_some() || missed.is_empty(), "missed {missed:?}");
+    Pass
+}
+
+/// How many to play: TRUTH=evenings,lives,walks,first for a longer search, and a place
+/// after that to begin every evening there.
+fn nothing_untrue_is_said(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let more = std::env::var("TRUTH").unwrap_or("60,1,3,0".into());
+    let n: Vec<u64> = more.split(',').map(|n| n.parse().unwrap()).collect();
+    let mut s = Search {
+        loud: std::env::var("TRUTH").is_ok(),
+        only: n.get(4).map(|n| *n as u8),
+        ..Search::default()
+    };
+    s.evenings(k, &k.plain.rom, n[3]..n[3] + n[0]);
+    s.lives(k, n[3]..n[3] + n[1], n[2] as u32);
+    let claims = CLAIMS.iter().filter(|c| s.heard.contains_key(c.0));
+    println!(
+        "    {} walks, {} frames, {} of {} claims and {} of {} other lines heard, {} false",
+        s.walks,
+        s.frames,
+        claims.count(),
+        CLAIMS.len(),
+        PLAIN.iter().filter(|c| s.heard.contains_key(**c)).count(),
+        PLAIN.len(),
+        s.wrong.len()
+    );
+    if std::env::var("TRUTH").is_ok() {
+        let quiet = |l: &&str| !s.heard.contains_key(*l);
+        let all = CLAIMS.iter().map(|c| c.0).chain(PLAIN.iter().copied());
+        all.filter(quiet)
+            .for_each(|l| println!("    never heard: {l}"));
+    }
+    for w in s.wrong.iter().take(40) {
+        println!("    false: {w}");
+    }
+    assert!(s.wrong.is_empty(), "{} false lines", s.wrong.len());
+    Pass
+}
+
+/// Save memory of the third layout lies where the fourth one goes. Each write
+/// takes the place of the older copy, so a good one is there throughout.
+fn third_layout_is_carried_over(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let size = k.sym.at("wWalk3") - k.sym.at("wKeep");
+    assert_eq!(size, 253);
+    let now = k.sym.at("wKeepEnd") - k.sym.at("wKeep");
+    let copy = |turn: u8, walks: u8| {
+        let mut c = vec![0; 4 + size];
+        c[..4].copy_from_slice(&[b'W', b'H', 3, turn]);
+        c[k.field("wAlbum")..][..3].copy_from_slice(&[0x11, 0x22, 3]);
+        c[k.field("wWalks")] = walks;
+        c[k.field("wLastKept")..][..6].copy_from_slice(&FULL.tunes);
+        c[k.field("wUnderway")] = 1;
+        c[k.field("wAtPlace")] = 3;
+        c[k.field("wMet")] = 3;
+        c[k.field("wDeeds")] = 3;
+        let s = sum(&c[3..]);
+        [c, s.to_vec()].concat()
+    };
+    let put = |a: &[u8], b: &[u8]| {
+        let mut s = vec![0xff; 8192];
+        s[COPIES[0]..][..a.len()].copy_from_slice(a);
+        s[COPIES[1]..][..b.len()].copy_from_slice(b);
+        s
+    };
+    let told = |save: &[u8]| {
+        let mut p = k.player("gambatte", Some(save)).unwrap();
+        p.hold(0, 400);
+        (p.byte("wSaveState"), p.byte("wWalks"))
+    };
+    // Turn and place go together: an even turn is the first copy.
+    for (a, b, want) in [(8, 7, 4), (8, 9, 5), (0, 255, 4), (254, 255, 5)] {
+        assert_eq!(
+            told(&put(&copy(a, 4), &copy(b, 5))),
+            (1, want),
+            "{a} and {b}"
+        );
+    }
+    let old = put(&copy(8, 4), &copy(7, 9));
+    let mut p = k.player("gambatte", Some(&old)).unwrap();
+    p.begin(false);
+    assert_eq!((p.byte("wScene"), p.byte("wWalks")), (3, 4));
+    assert_eq!(
+        (p.bytes("wLastKept", 6), p.byte("wDeeds")),
+        (FULL.tunes.to_vec(), 3)
+    );
+    let more = k.sym.at("wKeepEnd") - k.sym.at("wWalk3");
+    assert!(p.bytes("wWalk3", more).iter().all(|b| *b == 0));
+    let one = p.c.save();
+    p.go_on(true);
+    let two = p.c.save();
+    drop(p);
+    // The first write went over the older copy and left the newer alone.
+    let [a, b] = COPIES;
+    assert_eq!(
+        one[a..a + 259],
+        old[a..a + 259],
+        "the newer copy was touched"
+    );
+    assert_eq!(one[b..b + 4], [b'W', b'H', 4, 9]);
+    assert!(newest(&one, now).is_some() && newest(&two, now).is_some());
+    assert_eq!((told(&one), told(&two)), ((1, 4), (1, 4)));
+    // Cut that first write anywhere: the old copy still carries the walk.
+    for cut in [0, 1, 3, 4, 50, 200, 258, 260, now + 5] {
+        let mut half = old.clone();
+        half[b] = 0;
+        half[b + 1..b + 1 + cut].copy_from_slice(&one[b + 1..b + 1 + cut]);
+        assert_eq!(told(&half), (1, 4), "cut at byte {cut}");
+    }
+    // Known bad: both spoiled is noticed.
+    let mut bad = old.clone();
+    bad[a + 40] ^= 1;
+    bad[b + 40] ^= 1;
+    assert_eq!(told(&bad).0, 4);
+    Pass
+}
+
 // ---- what the world does in answer ------------------------------------------
 
 /// A save in the middle of an evening, ready to walk on from.
@@ -623,6 +1115,208 @@ fn things_stay_as_they_were_left(k: &Kit) -> Outcome {
     let sails = p.byte("wSailFrame");
     p.hold(0, 30);
     assert_ne!(p.byte("wSailFrame"), sails);
+    Pass
+}
+
+/// Nan says the song is in the book. Turn the power off while she says it, and
+/// it is. Her paper comes up once, with her name on it.
+fn the_song_is_kept_before_she_says_so(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut p = evening(k, 5, &[("wKept", &[1, 2, 0, 0, 0, 0]), ("wMet", &[3])]);
+    p.walk_to(700, true);
+    while !p.in_native("Finale") {
+        p.hold(
+            if p.byte("wFrozen") == 1 {
+                pad::A
+            } else {
+                pad::RIGHT
+            },
+            4,
+        );
+        p.hold(0, 4);
+    }
+    p.hold(0, 300);
+    let words = |p: &Player| p.c.peek(0x9c00, 64).unwrap();
+    let read = |v: &[u8]| -> String { v.iter().map(|t| t.wrapping_sub(96) as char).collect() };
+    // From nothing to her first letter the sheet only ever rises.
+    p.until(600, "the stage to be clear", |p| p.byte("wPaperY") == 144);
+    p.hold(pad::START, 1);
+    let mut y = 144;
+    while words(&p)[33] == 128 || y == 144 {
+        p.hold(0, 1);
+        let now = p.byte("wPaperY");
+        assert!(now <= y, "the paper dropped from {y} to {now}");
+        if now < 144 {
+            assert_eq!(read(&words(&p)[1..4]), "Nan", "a sheet without a name");
+        }
+        y = now;
+    }
+    let end = "Your song is in";
+    for _ in 0..4000 {
+        if read(&words(&p)[33..48]) == end {
+            break;
+        }
+        p.hold(pad::A, 2);
+        p.hold(0, 2);
+    }
+    assert_eq!(read(&words(&p)[33..48]), end);
+    let (save, size) = (p.c.save(), k.sym.at("wKeepEnd") - k.sym.at("wKeep"));
+    drop(p);
+    let c = newest(&save, size).unwrap();
+    assert_eq!((c[k.field("wUnderway")], c[k.field("wWalks")]), (0, 1));
+    assert_eq!(c[k.field("wSongs")..][..5], [1, 2, 0, 0, 0]);
+    // Company, and home in a hurry: new cards are in the album too.
+    assert_ne!(c[k.field("wAlbum") + 2] & 4, 0);
+    Pass
+}
+
+/// Nothing shuts behind the walker, on either road.
+fn every_place_can_be_walked_back_to(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    for (lane, road) in [(0u8, [0, 1, 2, 3, 4, 5]), (0x80, [0, 1, 3, 2, 4, 5])] {
+        let more: [(&str, &[u8]); 4] = [
+            ("wFlags", &[0, 0, lane]),
+            ("wMet", &[3]),
+            ("wKept", &[1, 2, 3, 1, 2, 0]),
+            ("wCards", &[0x11, 0x22, 0]),
+        ];
+        let mut p = evening(k, 5, &more);
+        for i in (0..5).rev() {
+            p.walk_to(14, true);
+            p.hold(0, 60); // standing at the edge is not leaving
+            assert_eq!(p.byte("wScene"), road[i + 1]);
+            p.hold(pad::LEFT, 40);
+            p.until(600, "the light", |p| p.byte("wFade") == 0);
+            assert_eq!(p.byte("wScene"), road[i], "back from {}", road[i + 1]);
+            assert!(p.word("wX") > 900 && p.byte("wFace") == 0x20);
+            assert_eq!((p.byte("wFrozen"), p.byte("wTrainOn")), (0, 0));
+        }
+        // The ferry is where the path begins.
+        p.walk_to(14, true);
+        p.hold(pad::LEFT, 90);
+        assert_eq!(p.byte("wScene"), 0);
+        for place in &road[1..] {
+            p.go_on(true);
+            assert_eq!(p.byte("wScene"), *place, "on again");
+        }
+        assert_eq!(p.bytes("wKept", 5), [1, 2, 3, 1, 2]);
+        assert_eq!(p.bytes("wCards", 2), [0x11, 0x22]);
+        picture_held(&p, "there and back");
+        assert_eq!(p.word("wLate"), 0);
+    }
+    Pass
+}
+
+/// Left alone, the turtle sits down, dozes off, and the evening changes round
+/// it. Any button wakes it and does nothing else.
+fn left_alone_it_dozes_off(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut p = evening(k, 0, &[("wWalks", &[5]), ("wMet", &[3])]);
+    p.walk_to(360, false);
+    p.hold(0, 15 * 60);
+    assert_eq!(p.byte("wPose"), 0, "still up after a quarter of a minute");
+    p.hold(0, 10 * 60);
+    assert_eq!((p.byte("wPose"), p.byte("wSleep")), (3, 2), "sat down");
+    p.hold(0, 20 * 60);
+    assert_eq!((p.byte("wSleep"), p.byte("wDusk")), (1, 0), "asleep");
+    p.hold(0, 25 * 60);
+    assert_eq!(p.byte("wDusk"), 1, "the air darkens");
+    assert_eq!(p.byte("wWickTool"), 5, "Wick is on the shell");
+    // Ten minutes of it. Something new is always on its way.
+    let mut quiet = 0;
+    let mut worst = 0;
+    for _ in 0..600 * 60 {
+        p.hold(0, 1);
+        let fx = p.bytes("wFx", 120);
+        quiet = if fx.iter().step_by(12).any(|t| *t != 0) {
+            0
+        } else {
+            quiet + 1
+        };
+        worst = worst.max(quiet);
+    }
+    assert!(worst < 12 * 60, "{worst} frames with nothing in them");
+    picture_held(&p, "asleep");
+    assert_eq!(p.word("wLate"), 0);
+    let x = p.word("wX");
+    p.tap(pad::A);
+    assert_eq!((p.byte("wSleep"), p.byte("wDusk")), (0, 0), "awake");
+    assert_eq!((p.word("wX"), p.byte("wFrozen")), (x, 0));
+    p.hold(pad::RIGHT, 30);
+    assert!(p.word("wX") > x);
+    Pass
+}
+
+/// Small things that are easy to get wrong: a swing that runs down, a button
+/// pressed at nobody, and somebody asked the same thing for ever.
+fn small_answers(k: &Kit) -> Outcome {
+    if core_path("gambatte").is_none() {
+        return Skipped("no gambatte core".into());
+    }
+    let mut p = evening(k, 3, &[("wWalks", &[1]), ("wMet", &[3])]);
+    p.walk_to(752, false);
+    while !p.in_native("SwingRide") {
+        p.hold(pad::A, 3);
+        p.hold(0, 5);
+    }
+    let (mut last, mut far, mut after) = (0i32, 0, 0);
+    let mut off = false;
+    while p.in_native("SwingRide") {
+        let near = (p.byte("wSwingPhase").wrapping_add(6) & 127) < 4;
+        off |= p.byte("wSwingLevel") == 4;
+        let b = if off {
+            pad::B
+        } else if near {
+            pad::A
+        } else {
+            0
+        };
+        p.hold(b, 1);
+        let now = p.byte("wSwingOff") as i8 as i32;
+        assert!(
+            (now - last).abs() <= 3,
+            "the swing jumped from {last} to {now}"
+        );
+        far = far.max(now.abs());
+        after += off as u32;
+        last = now;
+    }
+    assert!(
+        far >= 14 && last == 0,
+        "it reached {far} and stopped at {last}"
+    );
+    assert!((60..260).contains(&after), "{after} frames to hang still");
+    p.talk(Choice::LetGo);
+    drop(p);
+    // A at nobody: a hum over the shell, and Wick a moment later. No words.
+    let mut p = evening(k, 0, &[("wWalks", &[1]), ("wMet", &[3])]);
+    p.walk_to(360, false);
+    p.hold(0, 500);
+    p.hold(pad::A, 2);
+    assert!(p.bytes("wFx", 120).iter().step_by(12).any(|t| *t != 0));
+    assert_eq!(p.byte("wFrozen"), 0);
+    let mut glow = 0;
+    for _ in 0..50 {
+        p.hold(0, 1);
+        glow = glow.max(p.byte("wWickGlow"));
+    }
+    assert!(glow > 30, "Wick did not answer");
+    // Mash A beside Pell for a minute: each thing is said once.
+    p.diary = Some(Diary::new(vec![Night::default()], Night::default()));
+    p.walk_to(140, false);
+    for _ in 0..450 {
+        p.hold(pad::A, 3);
+        p.hold(0, 5);
+    }
+    let heard = &p.diary.as_ref().unwrap().heard;
+    assert!(heard.len() >= 5, "only {heard:?}");
+    assert!(heard.values().all(|n| *n == 1), "said again: {heard:?}");
     Pass
 }
 
@@ -1005,6 +1699,30 @@ fn every_place_has_its_own_music(k: &Kit) -> Outcome {
     }
     songs.dedup();
     assert_eq!(songs.len(), 6);
+    drop(p);
+    // Two ears: not the same in both, and neither louder over a few bars.
+    for place in 0..6 {
+        let mut p = evening(k, place, &[]);
+        p.hold(0, 120);
+        p.c.take_audio();
+        p.hold(0, 1800);
+        let a = p.c.take_audio();
+        let of = |f: fn(f64, f64) -> f64| {
+            let v: Vec<i16> = a
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|s| [f(s[0] as f64, s[1] as f64) as i16; 2])
+                .collect();
+            listen(rate, &v).loud
+        };
+        let (left, right) = (of(|l, _| l), of(|_, r| r));
+        let side = of(|l, r| (l - r) / 2.0) / of(|l, r| (l + r) / 2.0);
+        let lean = 20.0 * (left / right).log10();
+        println!("    place {place}: leans {lean:+.1} dB, side to middle {side:.2}");
+        assert!(lean.abs() < 1.5, "place {place} leans {lean:.1} dB");
+        assert!(side > 0.1, "place {place} is the same in both ears");
+    }
     // Known bad: silence and a single held tone are not music.
     let silence = listen(rate, &vec![0; rate as usize * 4]);
     assert!(silence.loud < 1.0 && silence.pitches == 0);
@@ -1046,11 +1764,11 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
     p.hold(0, 200);
     // Known bad: nobody walks, so nothing may sing.
     assert!(steps(&mut p, 0, 120).is_empty(), "a step note with no step");
-    let low = steps(&mut p, pad::RIGHT, 96);
+    let low = steps(&mut p, pad::RIGHT, 160);
     p.walk_to(190, false);
     p.hold(0, 60);
     assert_eq!(p.bytes("wLifts", 12), [0; 12]);
-    let high = steps(&mut p, pad::RIGHT | pad::UP, 96);
+    let high = steps(&mut p, pad::RIGHT | pad::UP, 160);
     let mean = |v: &[u8]| v.iter().map(|n| *n as f32).sum::<f32>() / v.len() as f32;
     assert!(low.len() >= 4 && high.len() >= 4, "{low:?} {high:?}");
     assert!(mean(&high) > mean(&low) + 5.0, "{low:?} {high:?}");
@@ -1076,7 +1794,7 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
         p.begin(true);
         p.walk_to(190, false);
         p.hold(0, 200);
-        steps(&mut p, pad::RIGHT, 96).len()
+        steps(&mut p, pad::RIGHT, 160).len()
     };
     let (answered, alone) = (again(Some(&save)), again(None));
     assert!(answered >= alone + 3, "{answered} notes against {alone}");
@@ -1084,7 +1802,7 @@ fn steps_sing_and_are_remembered(k: &Kit) -> Outcome {
 }
 
 type Test = (&'static str, fn(&Kit) -> Outcome);
-const TESTS: [Test; 22] = [
+const TESTS: [Test; 29] = [
     ("old_saves_are_carried_over", old_saves_are_carried_over),
     (
         "things_stay_as_they_were_left",
@@ -1111,6 +1829,19 @@ const TESTS: [Test; 22] = [
     ("mashing_does_no_harm", mashing_does_no_harm),
     ("bad_rules_are_refused", bad_rules_are_refused),
     ("no_line_is_late", no_line_is_late),
+    ("nothing_untrue_is_said", nothing_untrue_is_said),
+    ("false_lines_are_caught", false_lines_are_caught),
+    (
+        "the_song_is_kept_before_she_says_so",
+        the_song_is_kept_before_she_says_so,
+    ),
+    (
+        "every_place_can_be_walked_back_to",
+        every_place_can_be_walked_back_to,
+    ),
+    ("left_alone_it_dozes_off", left_alone_it_dozes_off),
+    ("small_answers", small_answers),
+    ("third_layout_is_carried_over", third_layout_is_carried_over),
     ("a_silent_walk_is_allowed", a_silent_walk_is_allowed),
     (
         "every_place_has_its_own_music",

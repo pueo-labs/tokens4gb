@@ -29,6 +29,16 @@ What you change stays changed. The lever at the Halt brings a train each time it
 
 Sitting down is an activity. Each seat lifts the turtle onto it, the score thins, and every seven to eleven seconds one small thing happens: a fish, ducks, a far bell, a moth on the nose, a train on the other shore. There are six by the water and six on dry land, and all six come round before one comes back.
 
+Every place can be left the way it was entered: stand at the west edge and keep pushing left for a third of a second, and the place before comes back with everything in it as it was. Standing there is not leaving.
+
+Left alone, the turtle sits down after twenty seconds and is asleep after forty. The air goes darker, fireflies come out if the weather lets them, and now and then a star falls. Any button wakes it, and that press does nothing else. A pressed with nobody near hums the chord over the shell, and Wick answers.
+
+Somebody who has said everything nods from then on.
+
+## Nothing untrue
+
+The neighbours remember, so they can be wrong. Every line is listed in `src/home/truth.rs`: always true, or true only under a condition written there in Rust. A line in neither list fails the tests. A diary watches the picture, the walker and the buttons, and judges each line at the moment it is on the screen. The test plays evenings with made-up pasts that start in any place, and lives of several whole walks on one cartridge. `TRUTH=evenings,lives,walks,first` plays more. Eight choices in the cartridge are turned into lies on purpose, and each has to be caught; `PLANTS=n` tries every nth choice there is.
+
 ## The steps are the instrument
 
 The core loop in one sentence: walk a melody into the evening, stop for what answers, and choose which six tunes come home.
@@ -51,11 +61,11 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 
 **Palette.** Four shades. The darkest is the ink of outlines and of anything near. White is kept for light: moon, windows, lamps, lanterns, paper. Skies are made of two neighbouring shades mixed by line, which reads as haze on the real screen and costs no tiles.
 
-**Type.** One 8 by 8 face drawn for this game: wide, soft corners, two-pixel stems, tall lower case. Lines hold nineteen characters. Words appear on a sheet of paper that slides up from the bottom; its dotted edge carries the speaker's name. Text types out quickly, A finishes the page, and a small lantern means there is more.
+**Type.** One 8 by 8 face drawn for this game: wide, soft corners, two-pixel stems, tall lower case. Lines hold eighteen characters, so there is a margin on both sides. Words appear on a sheet of paper that slides up from the bottom; its dotted edge carries the speaker's name. Text types out quickly, A finishes the page, and a small lantern means there is more.
 
 **Motion.** Nothing jumps. Paper slides four lines a frame, places cross in three fade steps, the camera eases ahead of the walker. The water sways by a slow sine that swells when something touches it. Idle things blink.
 
-**Sound.** Four channels, each with one job: pulse one sings, pulse two answers or plays arpeggios, the wave channel is bass, noise is brushes. Every place has its own score in the same family of chords, and sitting down thins it to two voices. Effects borrow a channel for a moment and give it back. The score is authored in `src/home/music.rs`; a build fails if any part is not exactly in time.
+**Sound.** Four channels, each with one job: pulse one sings, pulse two answers or plays arpeggios, the wave channel is bass, noise is brushes. Every place has its own score in the same family of chords, and sitting down thins it to two voices. Effects borrow a channel for a moment and give it back. For headphones, the notes of the accompaniment hop from ear to ear and the hats answer from the other side; tune, bass and effects stay in the middle. Voices that play in one ear are written louder, so the one speaker of the machine hears them at their old weight. The score is authored in `src/home/music.rs`; a build fails if any part is not exactly in time.
 
 **Input.** Left and Right walk, and each step is a note. Hold Up to lift it. Hold B to hurry. A greets what the small sign points at, and waves at trains. Down sits. Start pauses, shows the song so far, or saves and rests. The song page names the tune of each place and plays the one it points at, and the finished songs open the same way. Select asks Wick to hush or to come out. A press is answered on the same frame it is read.
 
@@ -66,16 +76,16 @@ The same interrupt gives six scroll speeds and a sky that darkens from dusk to m
 | Resource | Use | Limit |
 | --- | --- | --- |
 | Cartridge ROM | 256 KiB image, 9 switchable banks holding data and the rooms, games and evenings | 512 banks on MBC5 |
-| Fixed bank | 14.3 KiB | 16 KiB |
+| Fixed bank | 15.0 KiB | 16 KiB |
 | Work RAM | 2.2 KiB for state, plus line tables and buffers | 8 KiB |
 | Battery RAM | two copies of 512 bytes, and the older layout until it is retired | 8 KiB |
 | Background tiles | 135 to 159 for each place | 160 |
 | Objects | 128 tiles, 40 objects, 8 by 16 | hardware |
 | Vertical blank | object copy, one map column, three tiles, palette: ends on line 151 at worst in the replays | line 153 |
-| Frame | no missed frame in either replay; the drawing of weather, words and the companion is spread so that none is lost | 60 a second, near enough |
+| Frame | no missed frame in either replay, and every line of the picture drawn with its own scroll and shade; the drawing of weather, words and the companion is spread so that none is lost | 60 a second, near enough |
 
 ## Saving
 
-The long memory (postcards, songs, habits) and the walk in progress are written together at every new place and every postcard. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so at the first press and starts again. "Save and rest" names the place the walk goes on from, or says that the cartridge did not hold it. "New walk" asks first when a walk is under way.
+The long memory (postcards, songs, habits) and the walk in progress are written together at every new place, at every postcard, and before Nan says that the song is in the book. Two copies take turns. The mark of a copy is spoiled before it is written and restored last, and the copy is read back. A power cut during a write leaves the older copy whole. If both are damaged the game says so at the first press and starts again. "Save and rest" names the place the walk goes on from, or says that the cartridge did not hold it. "New walk" asks first when a walk is under way.
 
-This is layout 3. A cartridge with layout 2 is read as it is; its two copies are left untouched until both new copies have been written and read back.
+This is layout 4. It adds what was found and done on the last walk, and on any walk, to the end of layout 3. Layout 3 lies in the same two copies and is read as it is; the first write goes over the older one. A cartridge with layout 2 is read too, and its two copies are left untouched until both new ones have been written and read back.

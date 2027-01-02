@@ -29,6 +29,18 @@ impl Symbols {
     pub fn at(&self, name: &str) -> usize {
         self.find(name).1
     }
+    /// Every name in the same bank as this one, in order of address.
+    pub fn beside(&self, name: &str) -> Vec<(usize, &str)> {
+        let bank = self.find(name).0;
+        let mut v: Vec<_> = self
+            .0
+            .iter()
+            .filter(|(_, at)| at.0 == bank && at.1 >= 0x4000 && at.1 < 0x8000)
+            .map(|(n, at)| (at.1, n.as_str()))
+            .collect();
+        v.sort();
+        v
+    }
     /// Where a name in cartridge ROM sits in the image file.
     pub fn in_image(&self, name: &str) -> usize {
         let (bank, at) = self.find(name);
@@ -54,6 +66,8 @@ pub struct Player<'a> {
     pub reading: u32,
     /// Checks the picture after every frame.
     pub watch: Option<super::watch::Watch>,
+    /// Writes down the walk and checks what is said about it.
+    pub diary: Option<super::truth::Diary>,
 }
 
 impl<'a> Player<'a> {
@@ -67,6 +81,7 @@ impl<'a> Player<'a> {
             every: 0,
             reading: 0,
             watch: None,
+            diary: None,
         }
     }
     pub fn byte(&self, name: &str) -> u8 {
@@ -86,6 +101,9 @@ impl<'a> Player<'a> {
             self.c.step(buttons);
             if let Some(w) = &mut self.watch {
                 w.look(&self.c, self.s);
+            }
+            if let Some(d) = &mut self.diary {
+                d.look(&self.c, self.s, buttons);
             }
             if self.word("wLate") != late && self.trace {
                 println!(
