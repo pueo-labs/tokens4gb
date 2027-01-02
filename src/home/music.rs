@@ -123,10 +123,20 @@ pub const SONGS: &[Song] = &[
         id: "SONG_HOUSE",
         tempo: 76,
         parts: [
-            "@5 o4 l4 dgb2 a g f+2 egb>d <c2.r >c<ba>c <b a g2 a f+ d f+ g2.r",
-            "@3 o4 l2 b g a f+ g b e g a >c< b g f+ a g1",
-            "@0 o2 l2 g>d< d a e b c g a >e< e b d a g1",
-            "[r1]8",
+            // Four verses, so that a long sit does not wear it out.
+            "@5 o4 l4 dgb2 a g f+2 egb>d <c2.r >c<ba>c <b a g2 a f+ d f+ g2.r
+             e2bg >c2<ba b2.r a2f+d a>ce2< b2ge g2ec d1
+             r2b2 g2.r r2>c2< a2.r r2>d2< b2g2 egaf+ g2.r
+             dgb8a8b agf+a8g8 egb>d< >c2.<r >c<ba>c< bagd af+d8e8f+ g1",
+            "@3 o4 l2 b g a f+ g b e g a >c< b g f+ a g1
+             eg eg dg df+ ce <b>e ce df+
+             dg eg ce df+ df+ eg ef+ d1
+             b g a f+ g b e g a >c< b g f+ a g1",
+            "@0 o2 l2 g>d< d a e b c g a >e< e b d a g1
+             eb cg g>d< da a>e< eb cg da
+             g>d< eb a>e< da b>f+< eb cd g1
+             g>d< d a e b c g a >e< e b d a g1",
+            "[r1]32",
         ],
     },
     Song {
