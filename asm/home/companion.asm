@@ -611,6 +611,9 @@ IsSatNew:
     ld a, [wObsWalks]
     and a
     ret z
+    ld a, c              ; everybody has sat on the jetty, with Nan
+    cp P_HOUSE
+    ret z
     ld hl, wLastSat
     add hl, bc
     ld a, [hl]
