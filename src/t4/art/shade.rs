@@ -5,7 +5,7 @@ use super::super::run::game::{FILE, advice};
 use super::super::shelf::png::Image;
 use super::super::shelf::report::{Evidence, Finding, Level};
 use super::item::{Item, Kind};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub type Rgb = [u8; 3];
 /// Stands for a clear pixel, where the shades are 0 to 3.
@@ -95,14 +95,9 @@ pub fn exact(item: &Item, image: &Image) -> Result<Shades, Vec<Finding>> {
     if !strange.is_empty() {
         let mut left: Vec<Rgb> = used.keys().copied().collect();
         left.retain(|color| !said.contains_key(color));
-        if left.len()
-            + said
-                .values()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-            > 4
-        {
-            return Err(vec![too_many(item, image, &used, &strange, base)]);
+        if left.len() + said.values().collect::<BTreeSet<_>>().len() > 4 {
+            let choices = choices(item, image, &pixels, table, &strange);
+            return Err(vec![too_many(item, image, &used, &choices, base)]);
         }
         let taken: Vec<u8> = said.values().copied().collect();
         let chosen = order(&left, &taken);
@@ -171,16 +166,54 @@ fn order(colors: &[Rgb], taken: &[u8]) -> Vec<(Rgb, u8)> {
     colors.into_iter().zip(shades).collect()
 }
 
+/// A shade for each of the `strange` colours. One sprite has three shades at
+/// most, so in a frame that has three already it is one of those.
+fn choices(
+    item: &Item,
+    image: &Image,
+    pixels: &[Option<Rgb>],
+    mut table: BTreeMap<Rgb, u8>,
+    strange: &[Rgb],
+) -> BTreeMap<Rgb, u8> {
+    let mut frames: BTreeMap<usize, BTreeSet<Rgb>> = BTreeMap::new();
+    if let Kind::Sprite { width, height, .. } = item.kind {
+        for (at, color) in pixels.iter().enumerate() {
+            if let Some(color) = color {
+                let (x, y) = (at % image.width, at / image.width);
+                let frame = y / height * image.width + x / width;
+                frames.entry(frame).or_default().insert(*color);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for color in strange {
+        let mut free: BTreeSet<u8> = (0..4).collect();
+        for frame in frames.values().filter(|frame| frame.contains(color)) {
+            let there: BTreeSet<u8> = frame.iter().filter_map(|c| table.get(c).copied()).collect();
+            if there.len() >= 3 {
+                free.retain(|shade| there.contains(shade));
+            }
+        }
+        let light = light(*color);
+        let off = |shade: &u8| light.abs_diff(GREYS[usize::from(*shade)].into());
+        let shade = free.into_iter().min_by_key(off);
+        let shade = shade.unwrap_or_else(|| nearest(light));
+        table.insert(*color, shade);
+        out.insert(*color, shade);
+    }
+    out
+}
+
 fn too_many(
     item: &Item,
     image: &Image,
     used: &BTreeMap<Rgb, Used>,
-    strange: &[Rgb],
+    strange: &BTreeMap<Rgb, u8>,
     base: impl Fn(String) -> Finding,
 ) -> Finding {
     let mut rare: Vec<(&Rgb, &Used)> = used
         .iter()
-        .filter(|(color, _)| strange.contains(color))
+        .filter(|(color, _)| strange.contains_key(*color))
         .collect();
     rare.sort_by_key(|(color, used)| (used.count, **color));
     let (first, place) = rare[0];
@@ -204,10 +237,7 @@ fn too_many(
     if rare.len() <= 12 {
         let lines: Vec<String> = rare
             .iter()
-            .map(|(color, _)| {
-                let shade = nearest(light(**color));
-                format!("shade {} {shade}", color_text(**color))
-            })
+            .map(|(color, _)| format!("shade {} {}", color_text(**color), strange[*color]))
             .collect();
         finding.fixes.push(advice(under(item, &lines)));
     }

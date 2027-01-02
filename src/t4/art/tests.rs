@@ -371,6 +371,34 @@ fn a_fifth_shade_is_refused_with_lines_that_work() {
     );
 }
 
+/// A red heart on a white, light grey and black toast. Dark grey is nearest to
+/// red, and would be a fourth shade in one sprite.
+#[test]
+fn the_shade_it_offers_for_a_sprite_works() {
+    let game = game("art a a.png as sprite 16x8\n");
+    let mut colors = vec![[0, 0, 0, 0]; 32 * 8];
+    for (at, grey) in [255, 170, 0].into_iter().enumerate() {
+        colors[at] = [grey, grey, grey, 255];
+    }
+    colors[3] = [192, 32, 32, 255];
+    colors[20] = [85, 85, 85, 255];
+    let image = Image {
+        width: 32,
+        height: 8,
+        pixels: Pixels::Direct(colors),
+    };
+    game.project
+        .write("a.png", &png::write(&image).unwrap())
+        .unwrap();
+    let report = game.t4("art", &[]);
+    broke(&report, "gb.shades");
+    let fix = &report.findings[0].fixes[0].text;
+    let line = fix.lines().nth(1).unwrap().trim();
+    assert_eq!(line, "shade #C02020 3");
+    game.write("game.t4", &format!("{}  {line}\n", game.read("game.t4")));
+    game.good("art", &[]);
+}
+
 #[test]
 fn greys_of_other_programs_are_the_same_greys() {
     let game = game("art a a.png as background\n");

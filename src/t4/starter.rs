@@ -217,6 +217,7 @@ fn a_new_picture_shows_after_its_lines_are_pasted() {
         .next()
         .and_then(|line| line.trim().strip_prefix("In ")?.split_once(", below "))
     {
+        let place = place.trim_start_matches("the first ");
         let mut source = game.read(file);
         let at = source.find(place).unwrap() + place.len();
         let mut block = String::new();
@@ -234,6 +235,32 @@ fn a_new_picture_shows_after_its_lines_are_pasted() {
     let shot = game.project.read("build/run/kite/kite.png").unwrap();
     let shot = super::shelf::png::read(&shot).unwrap();
     assert!((0..64).all(|i| shot.color(80 + i % 8, 72 + i / 8)[0] == 0));
+}
+
+/// The guide shows a toast with a red heart, and what the tool says to that.
+#[test]
+fn the_guide_shows_what_the_tool_says() {
+    let Some(game) = starter() else { return };
+    let png = game.project.read("art/toast.png").unwrap();
+    let toast = super::shelf::png::read(&png).unwrap();
+    let mut colors = toast.colors();
+    for (x, y) in [(3, 2), (4, 2), (5, 2), (3, 3), (4, 3), (5, 3)] {
+        colors[y * toast.width + x] = [192, 32, 32, 255];
+    }
+    let red = super::shelf::png::Image {
+        pixels: super::shelf::png::Pixels::Direct(colors),
+        ..toast
+    };
+    let png = super::shelf::png::write(&red).unwrap();
+    game.project.write("art/toast.png", &png).unwrap();
+    let text = game.t4("art", &["toast"]).to_text();
+    let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/make-a-game.md");
+    let guide = std::fs::read_to_string(guide).unwrap();
+    let shown = guide
+        .split("```text\n")
+        .find(|part| part.starts_with("gb.shades"));
+    let shown = shown.unwrap().split("```").next().unwrap();
+    assert!(text.contains(shown), "{text}");
 }
 
 #[test]

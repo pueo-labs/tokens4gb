@@ -84,7 +84,7 @@ impl Program {
             out.extend(lines.iter().map(|line| format!("                {line}")));
         };
         let below = |line: Option<(&str, &str)>, other: String| match line {
-            Some((file, line)) => format!("In {file}, below {line}"),
+            Some((file, line)) => format!("In {file}, below the first {line}"),
             None => other,
         };
         if self.line(&["INCLUDE", ALL]).is_none() {

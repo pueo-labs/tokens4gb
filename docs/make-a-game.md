@@ -62,11 +62,11 @@ gb.shades  5 colours, and the screen has 4 shades and clear
   Where   #C02020 first at 3,2, art/toast.png
   Found   5 colours   Limit 4 shades and clear   calculated
   Fix 1   To choose yourself, write under line 21 of game.t4:
-            shade #C02020 2  Try this, saving not worked out.
+            shade #C02020 3  Try this, saving not worked out.
   Fix 2   Let the tool choose, and look at what it makes: cargo t4 art toast --reduce  Try this, saving not worked out.
 ```
 
-Write the line of the first fix where it says. 0 is white and 3 is black. Then:
+Write the line of the first fix where it says. 0 is white and 3 is black, and the tool offers one that fits. Then:
 
 ```sh
 cargo t4 art toast
@@ -109,10 +109,10 @@ cargo t4 test
 
 Each route is played in SameBoy twice, once with noise in memory at the start and once with zeros, and then in Gambatte. After a route the power goes off and on, and the best score has to be there.
 
-Did you change the toast or the speed? Then a route may fail, and that is what it is for. It names the line, what it expected and what it found. If a picture changed because you wanted it to, store the new one:
+Did you change the toast or the speed? Then a route may fail, and that is what it is for. It names the line, what it expected and what it found. If a picture changed because you wanted it to, store the new one with the command that the message shows, such as:
 
 ```sh
-cargo t4 run tests/round.route --accept
+cargo t4 run --route tests/round.route --accept
 ```
 
 `test` also fails when you changed a file and did not build. It compares what the files hold, not their dates.
