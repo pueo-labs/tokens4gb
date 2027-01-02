@@ -8,7 +8,8 @@ use rom::{
         build::{Built, boot_check, build, tool_missing},
         player::{Choice, Plan, Player, Symbols},
         truth::{
-            CLAIMS, Diary, Dice, Night, PLAIN, SEATS as SEATS_OF, fields, made_up, made_up_past,
+            CLAIMS, Diary, Dice, Night, PLAIN, SEATS as SEATS_OF, fields, made_up, made_up_by_lane,
+            made_up_past,
         },
         watch::Watch,
     },
@@ -735,7 +736,10 @@ impl Search {
                 };
                 (n, None)
             } else {
-                let mut n = made_up(dice, at as usize, past.len());
+                let mut n = match at {
+                    2 if dice.one_in(3) => made_up_by_lane(dice, past.len()),
+                    _ => made_up(dice, at as usize, past.len()),
+                };
                 if let Some(last) = past.last()
                     && dice.one_in(3)
                 {

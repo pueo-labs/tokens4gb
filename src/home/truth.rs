@@ -43,6 +43,8 @@ pub struct Night {
     pub hushed: bool,
     pub slept: bool,
     pub door: bool,
+    /// Took the lane, where the orchard comes before the halt.
+    pub lane: bool,
     /// 1 joined while sitting, 2 caught up, 3 was there from the start.
     pub wick: u8,
     pub ignored: u32,
@@ -257,7 +259,7 @@ pub const CLAIMS: &[Claim] = &[
     ("You never sat down here last time.", |n| n.last(|l| l.sat[n.place] < SECOND)),
     ("You sat down. That is how I knew.", |n| n.tonight.wick == 1),
     ("I still live here, on paper.", |n| n.place == 1 && n.ever(|l| l.card(3)) || n.tonight.card(3)),
-    ("You don't stop much, do you?", |n| n.tonight.sat == [0; 6] && n.tonight.cards.count_ones() <= 1),
+    ("You don't stop much, do you?", |n| n.tonight.sat.iter().all(|t| *t < SECOND) && n.tonight.cards.count_ones() <= 1),
     ("You always bring this one from here", |n| n.past.len() > 2 && n.tonight.kept[n.place] > 0 && n.every_night(|l| l.kept[n.place] == n.tonight.kept[n.place])),
     ("That tune again! I hoped so.", |n| n.same_tune(0)),
     ("You changed it. I like both.", |n| n.other_tune(0)),
@@ -652,7 +654,7 @@ impl Diary {
                 self.past.len() + 1,
                 self.tonight.ignored,
                 self.tonight.followed,
-                self.tonight.ran,
+                self.tonight.sat,
                 self.tonight.cards
             ));
         }
@@ -811,6 +813,21 @@ pub fn made_up(dice: &mut Dice, to: usize, walk: usize) -> Night {
     n
 }
 
+/// An evening by the lane, just before the halt: the orchard has been seen.
+pub fn made_up_by_lane(dice: &mut Dice, walk: usize) -> Night {
+    let mut n = made_up(dice, 4, walk);
+    n.lane = true;
+    n.cards &= !(0b111 << 6 | 1 << 10);
+    (n.kept[2], n.sat[2], n.seat[2], n.ran[2]) = (0, 0, 0, 0);
+    (n.turned[2], n.lifts[2]) = (false, 0);
+    (n.lever, n.mitten, n.returned) = (false, false, false);
+    if n.kept[3] == 2 {
+        n.kept[3] = 0;
+    }
+    n.met.remove("Tamsin");
+    n
+}
+
 /// Some evenings before this one. A walker with habits repeats a tune.
 pub fn made_up_past(dice: &mut Dice) -> Vec<Night> {
     let walks = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 11][dice.roll(12) as usize];
@@ -845,6 +862,7 @@ fn flags(n: &Night) -> [u8; 5] {
     set("FL_KITE_UP", n.kite);
     set("FL_KITE_OFF", n.kite);
     set("FL_STILL", n.hushed);
+    set("FL_LANE", n.lane);
     for (p, t) in n.seat.iter().enumerate() {
         f |= ((*t > 0) as u64) << (number("FL_SEATED") as usize + p);
     }
